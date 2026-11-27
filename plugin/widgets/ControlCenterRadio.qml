@@ -1,16 +1,15 @@
 import QtQuick
 import "../components"
 import "../theme/Icons.js" as Icons
+import "../theme/Palette.js" as Palette
 import "../logic/ControlCenter.js" as Model
 
-// A Wi-Fi or Bluetooth tile. It shows only what the provider observes
-// (adapters/Connectivity.qml). A press asks for the opposite state and the
-// tile reads "pending" until the observed state matches; if the command
-// fails, or the state has not changed after confirmTimeout, it reads
-// "failed" and keeps showing the observed state. Further presses are
-// ignored while a request is pending. The radio's device may vanish and
-// return while its command runs (rfkill, re-enumeration), so a request
-// survives that until the command exits. The arrow button opens the full panel.
+// A Wi-Fi or Bluetooth connectivity module. It shows only what the provider
+// observes (adapters/Connectivity.qml). Clicking the circular icon badge
+// toggles the radio; clicking the remaining card area opens its detail view
+// (or native panel when no internal detail view is wired). Both targets are
+// independent keyboard focus stops and pointer hits on the circular toggle
+// never trigger detail navigation.
 Item {
   id: root
 
@@ -22,11 +21,15 @@ Item {
   // refresh() }, or null.
   property var provider: null
   property string panelId: ""
+  property bool hasDetail: panelId !== ""
   // Longer than the adapter's command limit, so a hung command reports as
   // its own failure first.
   property int confirmTimeout: 25000
   property bool keyboardShown: false
+  // True when stacked inside the unified Connectivity card.
+  property bool embedded: false
 
+  signal detailRequested()
   signal panelRequested(string id)
 
   readonly property bool available: !!provider && provider.available === true && provider.blocked !== true
@@ -42,11 +45,19 @@ Item {
     : strings.t("controlCenter." + (status === "pending" ? "switching" : status))
   readonly property real s: theme.m.scale
 
-  // The focusable controls, in order, for the view's arrow keys.
+  // The focusable controls, in order, for the view's arrow keys:
+  // circular radio toggle first (when available), then the card detail target.
   function controls() {
-    var out = root.available ? [toggle] : []
-    if (more.visible) out.push(more)
+    var out = []
+    if (root.available) out.push(toggle)
+    if (cardButton.visible && cardButton.enabled) out.push(cardButton)
     return out
+  }
+
+  function openDetail() {
+    if (!root.hasDetail) return
+    root.detailRequested()
+    if (root.panelId !== "") root.panelRequested(root.panelId)
   }
 
   function activate() {
@@ -96,25 +107,79 @@ Item {
     onTriggered: if (root.pending !== null) root.fail()
   }
 
-  implicitWidth: Math.round(150 * s)
+  implicitWidth: Math.round(140 * s)
   // From the content, so a large font grows the tile instead of clipping it.
-  implicitHeight: Math.max(Math.round(56 * s), radioText.implicitHeight + 2 * Math.round(8 * s))
+  implicitHeight: embedded
+    ? Math.max(Math.round(44 * s), radioText.implicitHeight + 2 * Math.round(6 * s))
+    : Math.max(Math.round(58 * s), radioText.implicitHeight + 2 * Math.round(9 * s))
 
+  // Card detail surface (covers the whole card; sibling behind iconButton).
+  Rectangle {
+    id: cardButton
+
+    objectName: "radioCard_" + root.kind
+    readonly property bool lit: root.status === "on" || root.status === "connected"
+    readonly property color ink: root.available ? root.theme.foreground : root.theme.muted
+
+    anchors.fill: parent
+    radius: Math.round((root.embedded ? 8 : 12) * root.s)
+    color: cardPointer.pressed && root.hasDetail ? root.theme.pressed
+      : (cardPointer.containsMouse && root.hasDetail ? root.theme.hover : (root.embedded ? "transparent" : root.theme.surface))
+    border.width: activeFocus && root.keyboardShown ? Math.max(1, Math.round(1.5 * root.s))
+      : (root.status === "failed" ? 1 : 0)
+    border.color: activeFocus && root.keyboardShown ? root.theme.accent
+      : (root.status === "failed" ? root.theme.dangerText : "transparent")
+    opacity: root.available ? 1 : 0.72
+    enabled: root.hasDetail
+    activeFocusOnTab: root.hasDetail
+
+    Accessible.role: Accessible.Button
+    Accessible.name: root.strings.t("controlCenter.more." + root.kind)
+    Accessible.description: root.label + " · " + root.statusText
+    Accessible.onPressAction: root.openDetail()
+
+    Keys.onPressed: function(event) {
+      if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        root.openDetail()
+        event.accepted = true
+      }
+    }
+
+    MouseArea {
+      id: cardPointer
+      anchors.fill: parent
+      enabled: root.hasDetail
+      hoverEnabled: true
+      cursorShape: root.hasDetail ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onClicked: root.openDetail()
+    }
+  }
+
+  // Prominent circular stateful icon toggle (sibling above cardButton so clicks
+  // on the toggle never trigger detail navigation).
   Rectangle {
     id: toggle
 
+    objectName: "radioIconBadge"
     readonly property bool lit: root.status === "on" || root.status === "connected"
-    readonly property color ink: lit ? root.theme.accentForeground : (root.available ? root.theme.foreground : root.theme.muted)
 
-    anchors.fill: parent
-    radius: Math.round(10 * root.s)
-    color: lit ? root.theme.accent : (pointer.containsMouse && root.available ? root.theme.hover : root.theme.surface)
-    border.width: activeFocus && root.keyboardShown ? Math.max(1, Math.round(1.5 * root.s)) : 1
-    border.color: activeFocus && root.keyboardShown && !lit ? root.theme.accent : root.theme.border
-    opacity: root.available ? 1 : 0.55
-    // Disabled when unavailable: Qt then drops its focus and skips it on Tab.
+    anchors.left: parent.left
+    anchors.leftMargin: Math.round((root.embedded ? 4 : 10) * root.s)
+    anchors.verticalCenter: parent.verticalCenter
+    width: Math.round((root.embedded ? 32 : 36) * root.s)
+    height: width
+    radius: width / 2
+    color: toggle.lit
+      ? (togglePointer.pressed && root.available ? Palette.mix(root.theme.accent, root.theme.foreground, 0.16) : root.theme.accent)
+      : (togglePointer.pressed && root.available ? root.theme.pressed
+      : (togglePointer.containsMouse && root.available ? root.theme.hover : root.theme.raised))
+    border.width: activeFocus && root.keyboardShown && !toggle.lit ? Math.max(1, Math.round(1.5 * root.s))
+      : (root.status === "failed" && !toggle.lit ? 1 : 0)
+    border.color: activeFocus && root.keyboardShown && !toggle.lit ? root.theme.accent
+      : (root.status === "failed" && !toggle.lit ? root.theme.dangerText : "transparent")
+    opacity: root.available ? 1 : 0.5
     enabled: root.available
-    activeFocusOnTab: true
+    activeFocusOnTab: root.available
 
     Accessible.role: Accessible.CheckBox
     Accessible.checkable: root.available
@@ -132,63 +197,19 @@ Item {
     }
 
     StrokeIcon {
-      id: icon
-      anchors.left: parent.left
-      anchors.leftMargin: Math.round(10 * root.s)
-      anchors.verticalCenter: parent.verticalCenter
+      objectName: "radioIcon"
+      anchors.centerIn: parent
       icon: Icons[root.kind]
-      size: Math.round(20 * root.s)
-      color: toggle.ink
+      size: Math.round((root.embedded ? 15 : 17) * root.s)
+      color: toggle.lit ? root.theme.accentForeground
+        : (root.available ? root.theme.foreground : root.theme.muted)
     }
 
-    Column {
-      id: radioText
-
-      anchors.left: icon.right
-      anchors.right: parent.right
-      anchors.leftMargin: Math.round(8 * root.s)
-      // From the button's own condition, not `visible`: that reads false
-      // while the page is hidden, and the reserved status height must not
-      // change with the page.
-      anchors.rightMargin: root.panelId !== "" ? more.width + Math.round(10 * root.s) : Math.round(6 * root.s)
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: Math.round(2 * root.s)
-
-      Text {
-        objectName: "radioLabel"
-        width: parent.width
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        text: root.label
-        color: toggle.ink
-        font.family: root.theme.textFamily
-        font.pixelSize: Math.round(13 * root.theme.fontScale)
-        font.weight: Font.DemiBold
-      }
-
-      // A network's own name is no status: it keeps to one line and may
-      // still be shortened, so connecting never changes the tile's height.
-      ControlCenterStatus {
-        objectName: "radioStatus"
-        width: parent.width
-        statuses: ["on", "off", "connected", "switching", "failed", "blocked", "unavailable"]
-          .map(function(k) { return root.strings.t("controlCenter." + k) })
-        maximumLineCount: root.provider && root.statusText === root.provider.detail ? 1 : 3
-        elide: Text.ElideRight
-        text: root.statusText
-        color: toggle.lit ? root.theme.accentForeground : (root.status === "failed" ? root.theme.dangerText : root.theme.secondaryText)
-        font.family: root.theme.textFamily
-        font.pixelSize: Math.round(11 * root.theme.fontScale)
-      }
-    }
-
-    // The focus ring on a lit tile: the accent ring would vanish into the
-    // fill, and a dark one on the edge into the panel, so it is drawn inside.
     Rectangle {
       objectName: "litFocusRing"
       anchors.fill: parent
       anchors.margins: Math.round(3 * root.s)
-      radius: Math.max(0, parent.radius - Math.round(3 * root.s))
+      radius: width / 2
       color: "transparent"
       border.width: Math.max(1, Math.round(1.5 * root.s))
       border.color: root.theme.accentForeground
@@ -196,7 +217,7 @@ Item {
     }
 
     MouseArea {
-      id: pointer
+      id: togglePointer
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: root.available ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -204,35 +225,41 @@ Item {
     }
   }
 
-  // Opens the full panel. A sibling of the toggle, so it stays usable
-  // while the radio is unavailable.
-  IslandButton {
-    id: more
+  Column {
+    id: radioText
 
+    anchors.left: toggle.right
     anchors.right: parent.right
-    anchors.rightMargin: Math.round(4 * root.s)
+    anchors.leftMargin: Math.round(8 * root.s)
+    anchors.rightMargin: Math.round((root.embedded ? 6 : 10) * root.s)
     anchors.verticalCenter: parent.verticalCenter
-    visible: root.panelId !== ""
-    theme: root.theme
-    minimumWidth: Math.round(28 * root.s)
-    horizontalPadding: 0
-    implicitHeight: Math.round(28 * root.s)
-    active: activeFocus && root.keyboardShown
-    // Hidden when no panel is hosted; Qt skips invisible items on Tab.
-    activeFocusOnTab: true
-    accessibleName: root.strings.t("controlCenter.more." + root.kind)
-    onClicked: function(button) { if (button === Qt.LeftButton) root.panelRequested(root.panelId) }
-    Keys.onPressed: function(event) {
-      if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-        root.panelRequested(root.panelId)
-        event.accepted = true
-      }
+    spacing: Math.round(2 * root.s)
+
+    Text {
+      objectName: "radioLabel"
+      width: parent.width
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      text: root.label
+      color: cardButton.ink
+      font.family: root.theme.textFamily
+      font.pixelSize: Math.round(13 * root.theme.fontScale)
+      font.weight: Font.DemiBold
     }
 
-    StrokeIcon {
-      icon: Icons.chevron
-      size: Math.round(16 * root.s)
-      color: toggle.ink
+    // A network's own name is no status: it keeps to one line and may
+    // still be shortened, so connecting never changes the tile's height.
+    ControlCenterStatus {
+      objectName: "radioStatus"
+      width: parent.width
+      statuses: ["on", "off", "connected", "switching", "failed", "blocked", "unavailable"]
+        .map(function(k) { return root.strings.t("controlCenter." + k) })
+      maximumLineCount: (root.embedded || (root.provider && root.statusText === root.provider.detail)) ? 1 : 3
+      elide: Text.ElideRight
+      text: root.statusText
+      color: root.status === "failed" ? root.theme.dangerText : root.theme.secondaryText
+      font.family: root.theme.textFamily
+      font.pixelSize: Math.round(11 * root.theme.fontScale)
     }
   }
 }

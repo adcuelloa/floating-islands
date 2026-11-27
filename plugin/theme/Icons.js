@@ -137,3 +137,53 @@ var wifi = {
 var bluetooth = { stroke: "M7 7l10 10 -5 5V2l5 5L7 17" }
 // Lucide `chevron-right` (Feather MIT).
 var chevron = { stroke: "M9 18l6 -6 -6 -6" }
+// Lucide `battery` (ISC).
+var battery = { stroke: "M4 7h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM22 11v2" }
+// Lucide `battery-charging` (ISC).
+var batteryCharging = { stroke: "M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1M11 7l-3 5h4l-3 5M22 11v2" }
+// Lucide `music` (ISC).
+var music = { stroke: "M9 18V5l12-2v13M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" }
+// Critical indicator icons: Lucide `mic`, `video`, `monitor-dot`, `shield-alert` (ISC).
+var mic = { stroke: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3" }
+// Lucide `video` (ISC) for Screen Recording.
+var screenRecord = {
+  stroke: "M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2V8a2 2 0 0 1 2 -2z"
+}
+var screenRecording = screenRecord
+var remoteSession = { stroke: "M12 17v4M8 21h8M22 12v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9M16 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0" }
+var sudoUnlocked = { stroke: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM12 8v4M12 16h.01" }
+// Lucide `zap` (ISC) for Power / Battery & Power.
+var power = {
+  stroke: "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
+}
+// Lucide `lock` (ISC) for secured Wi-Fi networks.
+var lock = {
+  stroke: "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4"
+}
+// Lucide `check` (ISC) for connected / selected items.
+var check = {
+  stroke: "M20 6L9 17l-5-5"
+}
+// Lucide `refresh-cw` (ISC) for Wi-Fi scan / refresh.
+var refresh = {
+  stroke: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"
+}
+// Lucide `mic` / `mic-off` (ISC) for Microphone quick toggle.
+var microphone = mic
+var microphoneOff = {
+  stroke: "M2 2l20 20M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3"
+}
+// Lucide `alarm-clock` (ISC) for Reminder quick setting.
+var reminder = {
+  stroke: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M5 3L2 6M22 6l-3-3M6.38 18.7L4 21M17.64 18.67L20 21"
+}
+// Lucide `monitor` (Feather MIT) for Displays quick access.
+var displays = empty
+// Lucide `arrow-down-circle` / `download` (ISC) for System Update status & action.
+var systemUpdate = {
+  stroke: "M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5"
+}
+// Lucide `trash-2` (ISC) for forgetting a paired Bluetooth device.
+var forget = {
+  stroke: "M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"
+}

@@ -93,7 +93,10 @@ Scope {
   function retire(api) {
     var bound = ["foreground", "barForeground", "background", "urgent", "fontFamily", "position", "barSize", "layoutConfig"]
     for (var i = 0; i < bound.length; i++) api[bound[i]] = api[bound[i]]
-    for (var j = 0; j < root.callbackNames.length; j++) api[root.callbackNames[j]] = null
+    for (var j = 0; j < root.callbackNames.length; j++) {
+      var cb = root.callbackNames[j]
+      if (cb in api) api[cb] = null
+    }
     api.activePopout = null
     api.clickTargets = []
   }

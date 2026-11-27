@@ -55,9 +55,14 @@ QtObject {
   // else the closer one moved toward black or white just far enough.
   readonly property color accentForeground: Palette.textOn(
     Palette.mix(card, Palette.withAlpha(accent, 1), accent.a), background, foreground)
-  // What Control Center text is drawn on: the card, and a tile (plain or
-  // hovered) on the card.
-  readonly property var cardGrounds: [card, Palette.mix(card, Palette.withAlpha(surface, 1), surface.a), Palette.mix(card, foreground, hover.a)]
+  // What Control Center text is drawn on: the card, a section surface, a
+  // raised inner tile, and a hovered control on the card.
+  readonly property var cardGrounds: [
+    card,
+    Palette.mix(card, Palette.withAlpha(surface, 1), surface.a),
+    Palette.mix(card, Palette.withAlpha(raised, 1), raised.a),
+    Palette.mix(card, foreground, hover.a)
+  ]
   // Failure text: the theme's urgent colour, moved toward the foreground
   // only as far as 4.5:1 needs on those. Many themes' urgent is under 4.5:1
   // on their own background.

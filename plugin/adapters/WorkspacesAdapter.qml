@@ -40,7 +40,7 @@ Scope {
 
   function focus(id) {
     var expression = Workspaces.focusDispatch(id, root.block, root.monitorName)
-    if (expression) Commons.Util.execArgv(["hyprctl", "dispatch", expression])
+    if (expression) Hyprland.dispatch(expression)
   }
 
   property real wheelRemainder: 0
@@ -53,13 +53,24 @@ Scope {
     if (target > 0) root.focus(target)
   }
 
+  property bool _triedLegacyBlocksPath: false
+  readonly property string _stateBase: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy"
+
   FileView {
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitor-workspaces"
+    id: blocksFile
+    path: root._stateBase + "/monitors/workspaces"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.blocks = Workspaces.parseBlocks(text())
-    onLoadFailed: root.blocks = ({})
+    onLoadFailed: {
+      if (!root._triedLegacyBlocksPath) {
+        root._triedLegacyBlocksPath = true
+        path = root._stateBase + "/monitor-workspaces"
+        return
+      }
+      root.blocks = ({})
+    }
   }
 
   // Quickshell credits a workspace switch to the focused monitor and misses

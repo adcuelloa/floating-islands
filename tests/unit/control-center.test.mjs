@@ -22,12 +22,38 @@ function proxy(state = {}) {
 test("each tile reads its own service's state", () => {
   assert.deepEqual(plain(CC.TILES).map((t) => [t.key, t.service]), [
     ["nightlight", "omarchy.nightlight"], ["stayAwake", "omarchy.idle"], ["doNotDisturb", "omarchy.notifications"],
+    ["microphone", ""], ["reminder", ""], ["screenRecording", ""], ["displays", ""], ["systemUpdate", ""]
   ]);
   assert.equal(CC.isOn("nightlight", proxy({ enabled: true })), true);
   assert.equal(CC.isOn("stayAwake", proxy({ stayAwake: true })), true);
   assert.equal(CC.isOn("doNotDisturb", proxy({ doNotDisturb: true })), true);
+  assert.equal(CC.isOn("microphone", { available: true, enabled: true }), true);
+  assert.equal(CC.isOn("microphone", { available: true, enabled: false }), false);
+  assert.equal(CC.isOn("microphone", { available: false, enabled: true }), false);
+  assert.equal(CC.isOn("reminder", { available: true, enabled: true }), true);
+  assert.equal(CC.isOn("screenRecording", { available: true, enabled: false }), false);
+  assert.equal(CC.isOn("systemUpdate", { available: true, enabled: true }), true);
   assert.equal(CC.isOn("nightlight", proxy({ stayAwake: true })), false, "another service's field does not count");
   assert.equal(CC.isOn("nightlight", null), false);
+});
+
+test("bluetooth device lists filter anonymous beacons and group connected/known/discovered", () => {
+  const devices = [
+    { address: "11:22:33:44:55:66", name: "11:22:33:44:55:66", deviceName: "", connected: false },
+    { address: "AA:BB:CC:DD:EE:01", name: "0000180a-0000-1000-8000-00805f9b34fb", deviceName: "", connected: false },
+    { address: "AA:BB:CC:DD:EE:02", name: "WH-1000XM5", deviceName: "WH-1000XM5", connected: true, batteryAvailable: true, battery: 0.85 },
+    { address: "AA:BB:CC:DD:EE:03", name: "Keychron K2", deviceName: "Keychron K2", connected: false, paired: true },
+    { address: "AA:BB:CC:DD:EE:04", name: "MX Master 3", deviceName: "MX Master 3", connected: false, paired: false, bonded: false, trusted: false }
+  ];
+  const groups = plain(CC.btDeviceLists(devices));
+  assert.deepEqual(groups.connected.map((d) => d.label), ["WH-1000XM5"]);
+  assert.equal(groups.connected[0].battery, 85);
+  assert.deepEqual(groups.known.map((d) => d.label), ["Keychron K2"]);
+  assert.deepEqual(groups.discovered.map((d) => d.label), ["MX Master 3"]);
+
+  const state = plain(CC.bluetooth([{ enabled: true }], null, devices));
+  assert.equal(state.connected, true);
+  assert.equal(state.detail, "WH-1000XM5");
 });
 
 test("requests go through the service's own setter", () => {
@@ -444,4 +470,49 @@ test("brightnessOutcome: only the observed level proves a change", () => {
   assert.equal(CC.brightnessOutcome(req(true, -1), 58, true), "failed", "could not start or was stopped");
   assert.equal(CC.brightnessOutcome(req(true, 1), 60, false), "done", "observed despite a failed exit");
   assert.equal(CC.brightnessOutcome(req(true), -1, true), "unconfirmed", "unreadable after the write");
+});
+
+test("batteryState and formatDuration: native UPower.displayDevice mapping", () => {
+  const states = { Charging: 1, Discharging: 2, FullyCharged: 4, PendingCharge: 5 };
+  assert.deepEqual(plain(CC.batteryState(null, states, false)),
+    { present: false, percent: -1, status: "unavailable", charging: false, timeSeconds: 0, rateWatts: 0 });
+  assert.deepEqual(plain(CC.batteryState({ isPresent: false, percentage: 0.5 }, states, false)),
+    { present: false, percent: -1, status: "unavailable", charging: false, timeSeconds: 0, rateWatts: 0 });
+  assert.deepEqual(plain(CC.batteryState({ isPresent: true, percentage: 0.854, state: 1, timeToFull: 2520, timeToEmpty: 0, changeRate: 18.5 }, states, false)),
+    { present: true, percent: 85, status: "charging", charging: true, timeSeconds: 2520, rateWatts: 18.5 });
+  assert.deepEqual(plain(CC.batteryState({ isPresent: true, percentage: 0.42, state: 2, timeToFull: 0, timeToEmpty: 5400 }, states, true)),
+    { present: true, percent: 42, status: "discharging", charging: false, timeSeconds: 5400, rateWatts: 0 });
+  assert.deepEqual(plain(CC.batteryState({ isPresent: true, percentage: 1.0, state: 4, changeRate: 10 }, states, false)),
+    { present: true, percent: 100, status: "full", charging: false, timeSeconds: 0, rateWatts: 0 });
+  assert.equal(CC.formatDuration(0), "");
+  assert.equal(CC.formatDuration(45), "");
+  assert.equal(CC.formatDuration(2520), "42m");
+  assert.equal(CC.formatDuration(3600), "1h");
+  assert.equal(CC.formatDuration(5400), "1h 30m");
+  assert.equal(CC.panelId("power", ["omarchy.power", "omarchy.network"]), "omarchy.power");
+  assert.equal(CC.panelId("power", ["omarchy.network"]), "");
+});
+
+test("audio helpers: node classification, labels, and wpctl parsing", () => {
+  assert.equal(CC.isShellAudioMeter("quickshell"), true);
+  assert.equal(CC.isShellAudioMeter("quickshell-peak-monitor"), true);
+  assert.equal(CC.isShellAudioMeter("alsa_input.pci"), false);
+
+  assert.equal(CC.isPlaybackStream({ isStream: true, isSink: true }), true);
+  assert.equal(CC.isPlaybackStream({ isStream: true, isSink: false, type: "Stream/Output/Audio" }), true);
+  assert.equal(CC.isPlaybackStream({ isStream: true, isSink: false, type: "Stream/Input/Audio" }), false);
+  assert.equal(CC.isPlaybackStream({ isStream: false, isSink: true }), false);
+
+  assert.equal(CC.isAudioSource({ audio: {} }), true);
+  assert.equal(CC.isAudioSource({ audio: null, type: "Audio/Source/Virtual" }), true);
+  assert.equal(CC.isAudioSource({ audio: null, type: "Audio/Sink" }), false);
+
+  assert.equal(CC.friendlyAudioLabel("Built-in Audio Analog Stereo Output"), "Analog Stereo");
+  assert.equal(CC.friendlyAudioLabel("sof-soundwire Digital Microphones Input"), "Digital Microphone");
+  assert.equal(CC.audioNodeLabel({ ready: true, nickname: "Studio Headphones", description: "USB Audio" }), "Studio Headphones");
+  assert.equal(CC.audioStreamLabel({ ready: true, properties: { "application.name": "Firefox", "media.name": "Video" } }), "Firefox");
+
+  assert.deepEqual(plain(CC.parseWpctlVolume("Volume: 0.65")), { volume: 0.65, muted: false });
+  assert.deepEqual(plain(CC.parseWpctlVolume("Volume: 0.40 [MUTED]")), { volume: 0.4, muted: true });
+  assert.equal(CC.parseWpctlVolume("invalid"), null);
 });

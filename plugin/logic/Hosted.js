@@ -12,18 +12,30 @@ function isList(value) {
   return !!value && typeof value === "object" && typeof value.length === "number"
 }
 
-// The ids in order, each once.
+function slotKey(entry) {
+  if (!entry) return ""
+  if (typeof entry.key === "string" && entry.key) return entry.key
+  return typeof entry.id === "string" ? entry.id : ""
+}
+
+function moduleId(key) {
+  var text = typeof key === "string" ? key : ""
+  var hash = text.indexOf("#")
+  return hash === -1 ? text : text.slice(0, hash)
+}
+
+// The slot keys in order, each once.
 function uniqueIds(entries) {
   var out = []
   if (!isList(entries)) return out
   for (var i = 0; i < entries.length; i++) {
-    var id = entries[i] && typeof entries[i].id === "string" ? entries[i].id : ""
-    if (id && out.indexOf(id) === -1) out.push(id)
+    var key = slotKey(entries[i])
+    if (key && out.indexOf(key) === -1) out.push(key)
   }
   return out
 }
 
-// Operations that turn `current` into `next` (both id lists without
+// Operations that turn `current` into `next` (both key lists without
 // duplicates), applied in order to a ListModel:
 //   { op: "remove", index }, { op: "move", from, to }, { op: "insert", index, id }
 function reconcile(current, next) {
@@ -51,13 +63,14 @@ function reconcile(current, next) {
   return ops
 }
 
-// Settings by id, for the slot that shows each widget.
+// Settings by slot key, for the slot that shows each widget instance.
 function settingsById(entries) {
   var out = {}
   if (!isList(entries)) return out
   for (var i = 0; i < entries.length; i++) {
     var entry = entries[i]
-    if (entry && typeof entry.id === "string" && !(entry.id in out)) out[entry.id] = entry.settings || {}
+    var key = slotKey(entry)
+    if (key && !(key in out)) out[key] = entry.settings || {}
   }
   return out
 }

@@ -5,9 +5,14 @@
 // given (shell.firstPartyServiceFor); nothing here keeps a copy of it.
 
 var TILES = [
-  { key: "nightlight", service: "omarchy.nightlight" },
-  { key: "stayAwake", service: "omarchy.idle" },
-  { key: "doNotDisturb", service: "omarchy.notifications" }
+  { key: "nightlight", service: "omarchy.nightlight", kind: "toggle" },
+  { key: "stayAwake", service: "omarchy.idle", kind: "toggle" },
+  { key: "doNotDisturb", service: "omarchy.notifications", kind: "toggle" },
+  { key: "microphone", service: "", kind: "toggle" },
+  { key: "reminder", service: "", kind: "statusAction" },
+  { key: "screenRecording", service: "", kind: "statusAction" },
+  { key: "displays", service: "", kind: "action" },
+  { key: "systemUpdate", service: "", kind: "statusAction" }
 ]
 
 function isOn(key, proxy) {
@@ -15,6 +20,10 @@ function isOn(key, proxy) {
   if (key === "nightlight") return proxy.enabled === true
   if (key === "stayAwake") return proxy.stayAwake === true
   if (key === "doNotDisturb") return proxy.doNotDisturb === true
+  if (key === "microphone") return proxy.available === true && proxy.enabled === true
+  if (key === "reminder" || key === "screenRecording" || key === "systemUpdate") {
+    return proxy.available === true && proxy.enabled === true
+  }
   return false
 }
 
@@ -26,6 +35,7 @@ function request(key, proxy, on) {
   // The idle service's setter is the inverse: idle enabled means not staying awake.
   else if (key === "stayAwake" && typeof proxy.setIdleEnabled === "function") proxy.setIdleEnabled(!on)
   else if (key === "doNotDisturb" && typeof proxy.setDoNotDisturb === "function") proxy.setDoNotDisturb(!!on)
+  else if (key === "microphone" && typeof proxy.setMicrophoneEnabled === "function") return proxy.setMicrophoneEnabled(!!on) !== false
   else return false
   return true
 }
@@ -86,6 +96,64 @@ function outputName(sink) {
   var names = [sink.description, sink.nickname, sink.name]
   for (var i = 0; i < names.length; i++) if (typeof names[i] === "string" && names[i]) return names[i]
   return ""
+}
+
+function isShellAudioMeter(name) {
+  var v = String(name || "")
+  return v === "quickshell" || v === "quickshell-peak-monitor"
+}
+
+function isPlaybackStream(node) {
+  if (!node || !node.isStream) return false
+  if (node.isSink === true) return true
+  var mc = String(node.type || "")
+  return mc.indexOf("Stream/Output/Audio") !== -1
+    || mc.indexOf("AudioOutStream") !== -1
+    || mc.indexOf("Output") !== -1
+}
+
+function isAudioSource(node) {
+  if (!node) return false
+  if (node.audio) return true
+  var mc = String(node.type || "")
+  return mc.indexOf("Audio/Source") !== -1
+    || mc.indexOf("AudioSource") !== -1
+    || mc.indexOf("Source") !== -1
+}
+
+function friendlyAudioLabel(text) {
+  var label = String(text || "").trim()
+  label = label.replace(/^sof-soundwire\s+/i, "")
+  label = label.replace(/^built-?in audio\s+/i, "")
+  label = label.replace(/\s+Output$/i, "")
+  label = label.replace(/\s+Input$/i, "")
+  label = label.replace(/\bMicrophones\b/g, "Microphone")
+  return label
+}
+
+function audioNodeLabel(node) {
+  if (!node) return ""
+  var p = node.ready !== false && node.properties ? node.properties : {}
+  var nick = friendlyAudioLabel(node.nickname || node.nick || p["node.nick"] || p["device.profile.description"] || "")
+  if (nick) return nick
+  return friendlyAudioLabel(node.description || p["node.description"] || node.name || "")
+}
+
+function audioStreamLabel(node) {
+  if (!node) return ""
+  var p = node.ready !== false && node.properties ? node.properties : {}
+  var candidates = [p["application.name"], p["media.name"], node.description, node.nickname, node.name]
+  for (var i = 0; i < candidates.length; i++) {
+    var s = String(candidates[i] || "").trim()
+    if (s) return s
+  }
+  return ""
+}
+
+function parseWpctlVolume(text) {
+  var match = /^Volume:\s+([0-9]+(?:\.[0-9]+)?)(\s+\[MUTED\])?$/.exec(String(text || "").trim())
+  if (!match) return null
+  return { volume: parseFloat(match[1]), muted: !!match[2] }
 }
 
 // The hosted widget for the full audio panel: the first whose registry
@@ -153,8 +221,9 @@ function connectedNetwork(networks) {
 // Bluetooth from BlueZ, over every adapter ({ enabled }): on when any
 // adapter is powered, as omarchy-bluetooth-power reads it, since its rfkill
 // block switches every radio at once. `rf` is the bluetooth rfkill state
-// (rfkillState), or null when it is not known.
-function bluetooth(adapters, rf) {
+// (rfkillState), or null when it is not known. Optional `devices` lists
+// BlueZ devices so the tile can reflect connected device name/count.
+function bluetooth(adapters, rf, devices) {
   var list = adapters ? adapters.filter(function(a) { return !!a }) : []
   var out = { available: list.length > 0, blocked: false, on: false, connected: false, detail: "", count: list.length }
   if (!out.available) return absent(out, rf, false)
@@ -162,7 +231,79 @@ function bluetooth(adapters, rf) {
     if (list[i].enabled === true) out.on = true
   }
   out.blocked = !out.on && !!(rf && rf.hard)
+  if (out.on && devices && devices.length) {
+    var groups = btDeviceLists(devices)
+    if (groups.connected.length > 0) {
+      out.connected = true
+      out.detail = groups.connected.length === 1
+        ? groups.connected[0].label
+        : String(groups.connected.length)
+    }
+  }
   return out
+}
+
+function btDeviceLabel(device) {
+  if (!device) return ""
+  return String(device.deviceName || device.name || "").trim()
+}
+
+function btIsUuidLike(value) {
+  var text = String(value || "").trim()
+  if (text === "") return false
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)
+    || /^[0-9a-f]{32}$/i.test(text)
+    || /^0x[0-9a-f]{4,32}$/i.test(text)
+    || /^0000[0-9a-f]{4}-0000-1000-8000-00805f9b34fb$/i.test(text)
+}
+
+function btIsAddressLike(value) {
+  var text = String(value || "").trim()
+  return /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(text)
+}
+
+function btHasHumanName(device) {
+  var label = btDeviceLabel(device)
+  return label !== "" && !btIsUuidLike(label) && !btIsAddressLike(label)
+}
+
+// Primitives-only projection of a BlueZ device so QML delegates never hold
+// live Device QObject wrappers across BlueZ churn.
+function btDeviceRow(d) {
+  if (!d) return null
+  return {
+    address: String(d.address || ""),
+    name: String(d.name || ""),
+    deviceName: String(d.deviceName || ""),
+    label: btDeviceLabel(d),
+    connected: d.connected === true,
+    paired: d.paired === true,
+    bonded: d.bonded === true,
+    trusted: d.trusted === true,
+    pairing: d.pairing === true,
+    batteryAvailable: d.batteryAvailable === true,
+    battery: typeof d.battery === "number" ? Math.round(d.battery * 100) : -1
+  }
+}
+
+function btDeviceLists(devices) {
+  var connected = []
+  var known = []
+  var discovered = []
+  var len = devices && typeof devices.length === "number" ? devices.length : 0
+  for (var i = 0; i < len; i++) {
+    var d = devices[i]
+    if (!d || !btHasHumanName(d)) continue
+    var row = btDeviceRow(d)
+    if (row.connected) connected.push(row)
+    else if (row.paired || row.bonded || row.trusted) known.push(row)
+    else discovered.push(row)
+  }
+  var byLabel = function(a, b) { return a.label.localeCompare(b.label) }
+  connected.sort(byLabel)
+  known.sort(byLabel)
+  discovered.sort(byLabel)
+  return { connected: connected, known: known, discovered: discovered }
 }
 
 // `rfkill --json --output TYPE,SOFT,HARD` read into { present, soft, hard }
@@ -209,7 +350,7 @@ function radioCommand(kind, on) {
 }
 
 // The full panel for a tile: Omarchy's own widget, when the bar hosts it.
-var PANELS = { wifi: "omarchy.network", bluetooth: "omarchy.bluetooth" }
+var PANELS = { wifi: "omarchy.network", bluetooth: "omarchy.bluetooth", power: "omarchy.power", displays: "omarchy.monitor" }
 
 function panelId(kind, ids) {
   var id = PANELS[kind]
@@ -366,6 +507,47 @@ function profileOutcome(req, observed, source, graceOver, timedOut) {
   if (!req.exited) return timedOut ? "failed" : "pending"
   if (observed === req.target) return req.code === 0 ? "done" : "unsaved"
   return graceOver || timedOut ? "failed" : "pending"
+}
+
+// Native battery state from UPower.displayDevice ({ isPresent, percentage,
+// state, timeToEmpty, timeToFull, changeRate }) and UPowerDeviceState enum values.
+function batteryState(device, states, onBattery) {
+  var none = { present: false, percent: -1, status: "unavailable", charging: false, timeSeconds: 0, rateWatts: 0 }
+  if (!device || device.isPresent !== true) return none
+  var rawPct = Number(device.percentage)
+  var percent = isFinite(rawPct) ? Math.max(0, Math.min(100, Math.round(rawPct * 100))) : 0
+  var st = device.state
+  var s = states || {}
+  var status = "pluggedIn"
+  if (st === s.Charging) status = "charging"
+  else if (st === s.Discharging) status = "discharging"
+  else if (st === s.FullyCharged) status = "full"
+  else if (st === s.PendingCharge) status = "pluggedIn"
+  else if (onBattery) status = "discharging"
+  var timeSeconds = 0
+  if (status === "discharging") timeSeconds = Math.max(0, Math.round(Number(device.timeToEmpty) || 0))
+  else if (status === "charging") timeSeconds = Math.max(0, Math.round(Number(device.timeToFull) || 0))
+  var rawRate = Number(device.changeRate)
+  var rateWatts = (status === "charging" || status === "discharging") && isFinite(rawRate) && rawRate > 0 ? rawRate : 0
+  return {
+    present: true,
+    percent: percent,
+    status: status,
+    charging: status === "charging",
+    timeSeconds: timeSeconds,
+    rateWatts: rateWatts
+  }
+}
+
+function formatDuration(seconds) {
+  var s = Math.round(Number(seconds) || 0)
+  if (!(s >= 60)) return ""
+  var totalMins = Math.floor(s / 60)
+  var hours = Math.floor(totalMins / 60)
+  var mins = totalMins % 60
+  if (hours > 0 && mins > 0) return hours + "h " + mins + "m"
+  if (hours > 0) return hours + "h"
+  return mins + "m"
 }
 
 // ------------------------------------------------------------- brightness

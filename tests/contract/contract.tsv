@@ -126,6 +126,10 @@ panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	required property QtObject bar	given
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property var owner	KeyboardPanel.owner (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property bool centerOnBar	KeyboardPanel.centerOnBar (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property int padding	KeyboardPanel.padding (calendar and Control Center set or read it)
+panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property var borderSpec:	KeyboardPanel.borderSpec (ControlCenterPanel overrides outer popup border)
+panel	$OMARCHY/shell/Commons/qmldir	E	^singleton Border 1\.0 Border\.qml$	Commons.Border
+panel	$OMARCHY/shell/Commons/Border.qml	F	function none() {	Border.none() removes outer popup border
+panel	$OMARCHY/shell/Commons/Border.qml	F	function flat(color, width) {	Border.flat() sets uniform outer popup border
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property Item focusTarget	KeyboardPanel.focusTarget (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property Component content	KeyboardPanel.content (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property bool open	KeyboardPanel.open (calendar and Control Center set or read it)
@@ -197,6 +201,7 @@ quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "activeTop
 quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "monitorFor"	per-output adapters
 quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "refreshWorkspaces"	workspace refresh
 quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "toplevels"	workspace occupancy
+quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "dispatch"	workspace focus dispatch
 quickshell	$QS/Io/quickshell-io.qmltypes	E	"Quickshell.Io/FileView	state files
 quickshell	$QS/Io/quickshell-io.qmltypes	E	"Quickshell.Io/Process	bar-off probe
 geometry	$OMARCHY/shell/Commons/Style.qml	F	gapsOut = Math.max(0, Math.round(n / 2))	Style.gapsOut is half of gaps_out (panelBarSize compensates it)
@@ -276,6 +281,12 @@ ccdash	/usr/lib/qt6/qml/QtQuick/plugins.qmltypes	F?	"QtQuick/Shortcut 2.5",	Tab 
 # --- Control Center power profile: power-profiles-daemon, Omarchy's helper
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	exports: ["Quickshell.Services.UPower/UPower 0.0"]	the UPower singleton (onBattery: which source a request is for)
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "onBattery"	the power source, with a change signal
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "displayDevice"	the primary battery device for native battery status
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "isPresent"	whether a battery is present on this machine
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "percentage"	battery charge fraction 0..1
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "timeToEmpty"	estimated seconds remaining on battery
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "timeToFull"	estimated seconds until full charge
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	exports: ["Quickshell.Services.UPower/UPowerDeviceState 0.0"]	battery charging/discharging/full enum
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	exports: ["Quickshell.Services.UPower/PowerProfiles 0.0"]	the PowerProfiles singleton (changes made anywhere)
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	Signal { name: "profileChanged"	followed for external changes
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	values: ["PowerSaver", "Balanced", "Performance"]	the enum order ControlCenter.js profileName maps

@@ -5,9 +5,7 @@ import "../logic/ControlCenter.js" as Model
 
 // The default output's volume and mute. Everything shown is read from the
 // Pipewire node (`sink`, which follows the default device); a change asked
-// here is written to the node and shows once the node reports it. It reads
-// "pending" until then and "did not change" if the node has not reported it
-// after confirmTimeout. A change of default device drops anything pending.
+// here is written to the node and shows once the node reports it.
 Column {
   id: root
 
@@ -31,7 +29,7 @@ Column {
 
   readonly property string statusText: !available ? strings.t("controlCenter.noOutput")
     : (failed ? strings.t("controlCenter.failed")
-    : (muted ? strings.t("controlCenter.muted") : Model.percent(volume) + " %"))
+    : (muted ? strings.t("controlCenter.muted") : Model.percent(volume) + "%"))
 
   // The focusable controls, in order, for the view's arrow keys.
   function controls() {
@@ -40,6 +38,10 @@ Column {
     var out = root.available ? [muteButton, slider] : []
     if (moreButton.visible) out.push(moreButton)
     return out
+  }
+
+  function moreControl() {
+    return moreButton
   }
 
   function setVolume(value) {
@@ -84,44 +86,43 @@ Column {
     onTriggered: if (root.pending) { root.pendingVolume = null; root.pendingMute = null; root.failed = true }
   }
 
-  spacing: Math.round(4 * s)
+  spacing: Math.round(6 * s)
 
-  // The level beside the slider while it fits in 40 % of the row; otherwise
-  // (a long translation, a large font) on its own line under the slider, as
-  // the brightness level does. Its slot is as wide as the longest status
-  // this language can show, so a result is read in full and the row never
-  // changes size with the state.
+  // Header row: output device name on the left, compact mute toggle +
+  // percentage/status on the right above the full-width slider track.
   Item {
-    id: levelRow
-
-    readonly property real gap: Math.round(8 * root.s)
-    readonly property real lineHeight: Math.max(muteButton.implicitHeight, Math.round(28 * root.s))
-    readonly property real needed: Math.max(Math.round(76 * root.s),
-      Math.ceil(Math.max(longest0.advanceWidth, longest1.advanceWidth, longest2.advanceWidth, longest3.advanceWidth)) + 2)
-    readonly property bool stacked: needed > Math.round(0.4 * width)
-
-    objectName: "audioLevelRow"
     width: parent.width
-    height: (stacked ? 2 : 1) * lineHeight
+    height: Math.max(deviceLabel.implicitHeight, percentLabel.implicitHeight, muteButton.implicitHeight)
 
-    TextMetrics { id: longest0; font: percentLabel.font; text: "100 %" }
-    TextMetrics { id: longest1; font: percentLabel.font; text: root.strings.t("controlCenter.muted") }
-    TextMetrics { id: longest2; font: percentLabel.font; text: root.strings.t("controlCenter.failed") }
-    TextMetrics { id: longest3; font: percentLabel.font; text: root.strings.t("controlCenter.noOutput") }
+    Text {
+      id: deviceLabel
+      objectName: "audioDevice"
+      anchors.left: parent.left
+      anchors.right: muteButton.left
+      anchors.rightMargin: Math.round(8 * root.s)
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      text: Model.outputName(root.sink)
+      color: root.theme.secondaryText
+      font.family: root.theme.textFamily
+      font.pixelSize: Math.round(12 * root.theme.fontScale)
+    }
 
     IslandButton {
       id: muteButton
 
-      y: Math.round((levelRow.lineHeight - height) / 2)
-
+      anchors.right: percentLabel.left
+      anchors.rightMargin: Math.round(6 * root.s)
+      anchors.verticalCenter: parent.verticalCenter
       theme: root.theme
-      minimumWidth: Math.round(36 * root.s)
+      minimumWidth: Math.round(24 * root.s)
+      implicitHeight: Math.round(24 * root.s)
+      radius: Math.round(12 * root.s)
       horizontalPadding: 0
-      // The fill shows the state, the ring the keyboard focus: one fill for
-      // both left focus invisible while muted (live review, 2026-11-02).
+      restColor: root.theme.raised
       active: root.muted
       showFocus: activeFocus && root.keyboardShown
-      // Disabled without a device: Qt then drops its focus and skips it on Tab.
       enabled: root.available
       activeFocusOnTab: true
       opacity: root.available ? 1 : 0.55
@@ -139,94 +140,100 @@ Column {
 
       StrokeIcon {
         icon: root.muted ? Icons.speakerMuted : Icons.speaker
-        size: Math.round(18 * root.s)
-        color: root.available ? root.theme.foreground : root.theme.muted
+        size: Math.round(14 * root.s)
+        color: root.muted ? root.theme.accentForeground : (root.available ? root.theme.foreground : root.theme.muted)
       }
-    }
-
-    ControlCenterSlider {
-      id: slider
-
-      x: muteButton.width + levelRow.gap
-      y: Math.round((levelRow.lineHeight - height) / 2)
-      width: levelRow.width - x - (levelRow.stacked ? 0 : percentLabel.width + levelRow.gap)
-      theme: root.theme
-      value: root.pendingVolume !== null ? root.pendingVolume : root.volume
-      enabled: root.available
-      keyboardShown: root.keyboardShown
-      accessibleName: root.strings.t("controlCenter.volume")
-      valueText: root.statusText
-      onMoved: function(value) { root.setVolume(value) }
     }
 
     Text {
       id: percentLabel
 
       objectName: "audioStatus"
-      x: levelRow.stacked ? slider.x : levelRow.width - width
-      y: levelRow.stacked ? levelRow.lineHeight : 0
-      width: levelRow.stacked ? levelRow.width - slider.x : levelRow.needed
-      height: levelRow.lineHeight
-      verticalAlignment: Text.AlignVCenter
-      horizontalAlignment: levelRow.stacked ? Text.AlignLeft : Text.AlignRight
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      horizontalAlignment: Text.AlignRight
       textFormat: Text.PlainText
-      elide: Text.ElideRight
       text: root.statusText
-      // Ordinary text on the card: muted is a decorative tone in most themes
-      // (2.31:1 here); it stays for the unavailable state only.
+      // Ordinary text on the card: muted stays for the unavailable state only.
       color: root.failed ? root.theme.dangerText : (root.available ? root.theme.foreground : root.theme.muted)
       font.family: root.theme.monoFamily
       font.pixelSize: Math.round(12 * root.theme.fontScale)
     }
   }
 
+  // Full-width thick capsule slider with integrated speaker icon, matching
+  // Brightness slider geometry.
   Item {
-    width: parent.width
-    height: Math.round(28 * root.s)
+    id: levelRow
 
-    Text {
-      objectName: "audioDevice"
-      anchors.left: parent.left
-      anchors.right: moreButton.visible ? moreButton.left : parent.right
-      anchors.rightMargin: Math.round(8 * root.s)
-      anchors.verticalCenter: parent.verticalCenter
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
-      text: Model.outputName(root.sink)
-      color: root.theme.secondaryText
-      font.family: root.theme.textFamily
-      font.pixelSize: Math.round(12 * root.theme.fontScale)
+    objectName: "audioLevelRow"
+    width: parent.width
+    height: slider.implicitHeight
+
+    ControlCenterSlider {
+      id: slider
+
+      width: parent.width
+      theme: root.theme
+      icon: root.muted ? Icons.speakerMuted : Icons.speaker
+      value: root.pendingVolume !== null ? root.pendingVolume : root.volume
+      mutedFill: root.muted
+      enabled: root.available
+      keyboardShown: root.keyboardShown
+      accessibleName: root.strings.t("controlCenter.volume")
+      valueText: root.statusText
+      onMoved: function(value) { root.setVolume(value) }
+    }
+  }
+
+  Rectangle {
+    visible: root.hasPanel
+    width: parent.width
+    height: 1
+    color: root.theme.border
+  }
+
+  IslandButton {
+    id: moreButton
+
+    objectName: "moreAudio"
+
+    width: parent.width
+    visible: root.hasPanel
+    theme: root.theme
+    restColor: "transparent"
+    radius: Math.round(8 * root.s)
+    horizontalPadding: Math.round(4 * root.s)
+    contentSpacing: Math.round(8 * root.s)
+    implicitHeight: Math.round(26 * root.s)
+    active: activeFocus && root.keyboardShown
+    activeFocusOnTab: true
+    accessibleName: root.strings.t("controlCenter.moreAudio")
+    onClicked: function(button) { if (button === Qt.LeftButton) root.panelRequested() }
+    Keys.onPressed: function(event) {
+      if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        root.panelRequested()
+        event.accepted = true
+      }
     }
 
-    IslandButton {
-      id: moreButton
+    Text {
+      anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+      width: moreButton.width - 2 * moreButton.horizontalPadding - Math.round(14 * root.s) - moreButton.contentSpacing
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      text: root.strings.t("controlCenter.moreAudio")
+      color: root.theme.foreground
+      font.family: root.theme.textFamily
+      font.pixelSize: Math.round(12 * root.theme.fontScale)
+      font.weight: Font.Medium
+    }
 
-      objectName: "moreAudio"
-
-      anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      visible: root.hasPanel
-      theme: root.theme
-      implicitHeight: Math.round(28 * root.s)
-      active: activeFocus && root.keyboardShown
-      activeFocusOnTab: visible
-      accessibleName: root.strings.t("controlCenter.moreAudio")
-      onClicked: function(button) { if (button === Qt.LeftButton) root.panelRequested() }
-      Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-          root.panelRequested()
-          event.accepted = true
-        }
-      }
-
-      Text {
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        textFormat: Text.PlainText
-        text: root.strings.t("controlCenter.moreAudio")
-        color: root.theme.foreground
-        font.family: root.theme.textFamily
-        font.pixelSize: Math.round(12 * root.theme.fontScale)
-      }
+    StrokeIcon {
+      anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+      icon: Icons.chevron
+      size: Math.round(14 * root.s)
+      color: root.theme.secondaryText
     }
   }
 }

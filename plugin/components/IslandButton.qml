@@ -14,6 +14,10 @@ Item {
   property bool showFocus: false
   // Fill when neither hovered nor pressed (the media island's play button).
   property color restColor: "transparent"
+  property color hoverColor: theme.hover
+  property color pressedColor: theme.pressed
+  readonly property color backgroundColor: fillRect.color
+  property real radius: theme.m.buttonRadius
   property real minimumWidth: theme.m.buttonMinWidth
   property real horizontalPadding: theme.m.buttonPaddingX
   property real reachTop: 0
@@ -39,9 +43,10 @@ Item {
   Behavior on scale { NumberAnimation { duration: root.theme.fast; easing.type: Easing.OutCubic } }
 
   Rectangle {
+    id: fillRect
     anchors.fill: parent
-    radius: root.theme.m.buttonRadius
-    color: root.pressed || root.active ? root.theme.pressed : (root.hovered ? root.theme.hover : root.restColor)
+    radius: root.radius
+    color: root.pressed || root.active ? root.pressedColor : (root.hovered ? root.hoverColor : root.restColor)
 
     Behavior on color { ColorAnimation { duration: root.theme.fast; easing.type: Easing.OutCubic } }
   }

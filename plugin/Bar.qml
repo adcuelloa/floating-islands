@@ -57,36 +57,66 @@ Item {
   readonly property string localeTag: Calendar.resolveLocale(settings.locale, Commons.I18n.formatLocale)
 
   // Omarchy's media service proxy. The shell offers it to bar plugins; null
-  // when the media service is disabled.
-  readonly property var mediaService: settings.showMedia && shell && typeof shell.firstPartyServiceFor === "function"
+  // when the media service is disabled or neither consumer is enabled.
+  readonly property var mediaService: (settings.showMedia || settings.controlCenter) && shell && typeof shell.firstPartyServiceFor === "function"
     ? shell.firstPartyServiceFor("omarchy.media") : null
 
   // The Control Center's services: the first-party proxies the shell offers
   // bar plugins (null where it offers none), read only while it is enabled.
   readonly property var controlCenterServices: {
     var out = ({})
-    if (!settings.controlCenter || !shell || typeof shell.firstPartyServiceFor !== "function") return out
+    if (!settings.controlCenter) return out
     for (var i = 0; i < ControlCenter.TILES.length; i++) {
       var tile = ControlCenter.TILES[i]
-      out[tile.key] = shell.firstPartyServiceFor(tile.service) || null
+      if (tile.service && shell && typeof shell.firstPartyServiceFor === "function") {
+        out[tile.key] = shell.firstPartyServiceFor(tile.service) || null
+      }
     }
+    out.microphone = microphoneProxy
+    out.reminder = quickSettings.reminder
+    out.screenRecording = quickSettings.screenRecording
+    out.systemUpdate = quickSettings.systemUpdate
+    out.displays = {
+      available: controlCenterDisplaysPanelId !== "",
+      activate: function() {
+        if (controlCenterDisplaysPanelId !== "") root.summonPanel(controlCenterDisplaysPanelId)
+      }
+    }
+    out._refresh = function() { quickSettings.refresh() }
     return out
   }
   // Links to the full panels of the hosted widgets that have one.
   readonly property var controlCenterLinks: settings.controlCenter
     ? ControlCenter.links(root.hosting.panelIds(false), barWidgetRegistry) : []
-  // The default audio output, followed while the Control Center is enabled.
+  // The default audio output and input, followed while the Control Center is enabled.
   readonly property AudioOutput audioOutput: AudioOutput { active: root.settings.controlCenter }
+  readonly property AudioManager audioManager: AudioManager { active: root.settings.controlCenter }
+  readonly property QtObject microphoneProxy: QtObject {
+    readonly property bool available: root.audioManager.inputAvailable
+    readonly property bool enabled: root.audioManager.inputAvailable && !root.audioManager.inputMuted
+    function setMicrophoneEnabled(on) { return root.audioManager.setInputMuted(!on) }
+  }
+  readonly property QuickSettingsAdapter quickSettings: QuickSettingsAdapter { active: root.settings.controlCenter }
   readonly property string controlCenterAudioPanelId: settings.controlCenter
     ? ControlCenter.audioPanelId(root.hosting.panelIds(false), barWidgetRegistry) : ""
   // Wi-Fi and Bluetooth, read while the Control Center is enabled.
   readonly property Connectivity connectivity: Connectivity { active: root.settings.controlCenter }
   // The power profile, read while the Control Center is enabled.
   readonly property PowerProfileAdapter powerProfile: PowerProfileAdapter { active: root.settings.controlCenter }
+  // Critical privacy/security indicators: provisional adapter isolated/disabled
+  // for this CC3 media-focused preview; native omarchy.indicators remains active.
+  readonly property IndicatorsAdapter indicators: IndicatorsAdapter {
+    active: false
+    remoteSessionService: null
+  }
   readonly property string controlCenterWifiPanelId: settings.controlCenter
     ? ControlCenter.panelId("wifi", root.hosting.panelIds(false)) : ""
   readonly property string controlCenterBluetoothPanelId: settings.controlCenter
     ? ControlCenter.panelId("bluetooth", root.hosting.panelIds(false)) : ""
+  readonly property string controlCenterPowerPanelId: settings.controlCenter
+    ? ControlCenter.panelId("power", root.hosting.panelIds(false)) : ""
+  readonly property string controlCenterDisplaysPanelId: settings.controlCenter
+    ? ControlCenter.panelId("displays", root.hosting.panelIds(false)) : ""
   // Opens a hosted widget's panel through the same routing as the shell's summon.
   readonly property var summonPanel: function(id) { return Routes.summon(id, root.focusedSurface(), root.hosting) }
 

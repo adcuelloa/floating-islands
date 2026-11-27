@@ -34,12 +34,6 @@ PanelWindow {
   readonly property real islandY: Layout.islandY(edge, height, m)
   readonly property var reach: Layout.buttonReach(edge, m)
 
-  ScreenMoveRemap {
-    id: remapGuard
-    window: surface
-  }
-
-  visible: !remapGuard.remapping
   color: "transparent"
   surfaceFormat.opaque: false
 
@@ -249,15 +243,20 @@ PanelWindow {
       services: surface.bar.controlCenterServices
       links: surface.bar.controlCenterLinks
       audioSink: surface.bar.audioOutput.sink
+      audioManager: surface.bar.audioManager
       audioPanelId: surface.bar.controlCenterAudioPanelId
       wifi: surface.bar.connectivity.wifi
       bluetooth: surface.bar.connectivity.bluetooth
       wifiPanelId: surface.bar.controlCenterWifiPanelId
       bluetoothPanelId: surface.bar.controlCenterBluetoothPanelId
+      powerPanelId: surface.bar.controlCenterPowerPanelId
       powerProfile: surface.bar.powerProfile
       brightness: surface.brightness
+      mediaService: surface.bar.mediaService
+      indicators: surface.bar.indicators
       summon: surface.bar.summonPanel
       reach: surface.reach
+      panelAnchor: hosted
     }
   }
 

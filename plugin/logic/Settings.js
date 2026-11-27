@@ -33,6 +33,11 @@ var DENSITIES = ["compact", "comfortable"]
 var TIERS = ["auto", "full", "compact", "minimal"]
 var ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 var MAX_HOSTED = 24
+var CRITICAL_INDICATOR_IDS = ["PasswordlessSudo", "ScreenRecording", "RemoteSession"]
+var DEFAULT_INDICATOR_IDS = [
+  "PasswordlessSudo", "ScreenRecording", "RemoteSession",
+  "Reminder", "NightLight", "Dnd", "StayAwake"
+]
 
 // Widgets this bar draws itself, so they are never hosted a second time.
 var NATIVE_IDS = ["omarchy.menu", "omarchy.workspaces", "omarchy.clock", "omarchy.active-window", "omarchy.spacer", "omarchy.media"]
@@ -87,12 +92,22 @@ function entrySettings(entry) {
 }
 
 function findEntry(layout, id) {
+  var matches = findEntries(layout, id)
+  return matches.length > 0 ? matches[0] : null
+}
+
+function findEntries(layout, id) {
   var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+  var out = []
   for (var i = 0; i < sections.length; i++) {
     var list = isPlainObject(layout) && Array.isArray(layout[sections[i]]) ? layout[sections[i]] : []
-    for (var j = 0; j < list.length; j++) if (entryId(list[j]) === id) return list[j]
+    for (var j = 0; j < list.length; j++) if (entryId(list[j]) === id) out.push(list[j])
   }
-  return null
+  return out
+}
+
+function isCustomLayoutEntry(entry) {
+  return isPlainObject(entry) && (entry.type === "command" || entry.type === "qml")
 }
 
 // The widgets the right-hand island hosts: the stock layout's right section by
@@ -102,28 +117,109 @@ function findEntry(layout, id) {
 // widget must still be placed somewhere in bar.layout, because the shell only
 // grants a widget its scoped API while its entry is configured. Custom
 // command/qml modules are skipped.
+//
+// Native critical indicators (omarchy.indicators) are prioritized over optional
+// widgets when approaching MAX_HOSTED, and multiple configured instances retain
+// their distinct settings via unique slot keys.
 function hostedEntries(barConfig, settings) {
   if (!settings || !settings.hostWidgets) return []
   var layout = isPlainObject(barConfig) && isPlainObject(barConfig.layout) ? barConfig.layout : {}
-  var ids = settings.hosted
-  if (!ids) ids = sanitizeIds(Array.isArray(layout.right) ? layout.right : [])
+  var explicitHosted = settings.hosted !== null
+  var ids = explicitHosted ? settings.hosted : sanitizeIds(Array.isArray(layout.right) ? layout.right : [])
   var extra = Array.isArray(settings.extraHosted) ? settings.extraHosted : []
+
+  var indicatorEntries = findEntries(layout, "omarchy.indicators").filter(function(entry) {
+    return !isCustomLayoutEntry(entry)
+  })
+  var reserveIndicators = (!explicitHosted || ids.indexOf("omarchy.indicators") !== -1)
+    ? Math.min(indicatorEntries.length, MAX_HOSTED)
+    : 0
+  var optionalCap = MAX_HOSTED - reserveIndicators
+
   var out = []
   var seen = []
-  function add(id, isExtra) {
-    if (seen.indexOf(id) !== -1 || out.length >= MAX_HOSTED) return
+  var indicatorsAdded = false
+
+  function addIndicatorInstances(isExtra) {
+    if (indicatorsAdded) return
+    indicatorsAdded = true
+    for (var k = 0; k < indicatorEntries.length && out.length < MAX_HOSTED; k++) {
+      var record = {
+        id: "omarchy.indicators",
+        settings: entrySettings(indicatorEntries[k])
+      }
+      if (k > 0) record.key = "omarchy.indicators#" + k
+      if (isExtra) record.extra = true
+      out.push(record)
+    }
+  }
+
+  function add(id, isExtra, cap) {
+    if (seen.indexOf(id) !== -1) return
     seen.push(id)
     if (NATIVE_IDS.indexOf(id) !== -1) return
+    if (id === "omarchy.indicators") {
+      if (indicatorEntries.length > 0) addIndicatorInstances(isExtra)
+      return
+    }
+    if (out.length >= cap) return
     var entry = findEntry(layout, id)
-    if (!entry) return
-    if (isPlainObject(entry) && (entry.type === "command" || entry.type === "qml")) return
+    if (!entry || isCustomLayoutEntry(entry)) return
     var record = { id: id, settings: entrySettings(entry) }
     if (isExtra) record.extra = true
     out.push(record)
   }
-  for (var i = 0; i < ids.length; i++) add(ids[i], false)
-  for (var j = 0; j < extra.length; j++) add(extra[j], true)
+
+  for (var i = 0; i < ids.length; i++) add(ids[i], false, optionalCap)
+  for (var j = 0; j < extra.length; j++) add(extra[j], true, optionalCap)
+  // Native critical indicators (omarchy.indicators) are configured in
+  // centerBegin by default; host them as unnumbered extra entries unless the
+  // user explicitly restricted `hosted` or removed them from bar.layout.
+  if (!explicitHosted && indicatorEntries.length > 0) addIndicatorInstances(true)
   return out
+}
+
+// Reports whether required critical native indicators are covered by the
+// resolved hosted entries, distinguishing explicit configuration choices from
+// capacity loss.
+function criticalIndicatorCoverage(barConfig, settings, entries) {
+  var layout = isPlainObject(barConfig) && isPlainObject(barConfig.layout) ? barConfig.layout : {}
+  var configured = findEntries(layout, "omarchy.indicators").filter(function(entry) {
+    return !isCustomLayoutEntry(entry)
+  })
+  var hosted = Array.isArray(entries)
+    ? entries.filter(function(entry) { return entry && entry.id === "omarchy.indicators" })
+    : []
+
+  var covered = {}
+  for (var i = 0; i < hosted.length; i++) {
+    var s = hosted[i].settings || {}
+    var list = Array.isArray(s.items) && s.items.length > 0
+      ? s.items
+      : (Array.isArray(s.indicators) && s.indicators.length > 0 ? s.indicators : DEFAULT_INDICATOR_IDS)
+    for (var j = 0; j < list.length; j++) {
+      var name = entryId(list[j])
+      if (name) covered[name] = true
+    }
+  }
+
+  var coveredCritical = CRITICAL_INDICATOR_IDS.filter(function(id) { return covered[id] === true })
+  var missingCritical = CRITICAL_INDICATOR_IDS.filter(function(id) { return covered[id] !== true })
+
+  var status = "covered"
+  if (!settings || !settings.hostWidgets) status = "excluded_host_disabled"
+  else if (settings.hosted !== null && settings.hosted.indexOf("omarchy.indicators") === -1) status = "excluded_explicit_hosted"
+  else if (configured.length === 0) status = "excluded_layout"
+  else if (hosted.length < configured.length) status = "dropped_capacity"
+  else if (missingCritical.length > 0) status = "excluded_subset"
+
+  return {
+    status: status,
+    configuredCount: configured.length,
+    hostedCount: hosted.length,
+    coveredCritical: coveredCritical,
+    missingCritical: missingCritical
+  }
 }
 
 // The hosted ids the numbered panel hotkeys skip (see hostedEntries).

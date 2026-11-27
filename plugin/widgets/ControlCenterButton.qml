@@ -17,15 +17,20 @@ IslandButton {
   property var services: ({})
   property var links: []
   property var audioSink: null
+  property var audioManager: null
   property string audioPanelId: ""
   property var wifi: null
   property var bluetooth: null
   property string wifiPanelId: ""
   property string bluetoothPanelId: ""
+  property string powerPanelId: ""
   property var powerProfile: null
   property var brightness: null
+  property var mediaService: null
+  property var indicators: null
   property var summon: null
   property var reach: ({ top: 0, bottom: 0 })
+  property var panelAnchor: null
 
   property bool opened: false
   property bool popoutSwitchClosing: false
@@ -64,13 +69,17 @@ IslandButton {
         services: function() { return root.services },
         links: function() { return root.links },
         audioSink: function() { return root.audioSink },
+        audioManager: function() { return root.audioManager },
         audioPanelId: function() { return root.audioPanelId },
         wifi: function() { return root.wifi },
         bluetooth: function() { return root.bluetooth },
         wifiPanelId: function() { return root.wifiPanelId },
         bluetoothPanelId: function() { return root.bluetoothPanelId },
+        powerPanelId: function() { return root.powerPanelId },
         powerProfile: function() { return root.powerProfile },
         brightness: function() { return root.brightness },
+        mediaService: function() { return root.mediaService },
+        indicators: function() { return root.indicators },
         summon: function() { return root.summon },
         open: function() { return root.opened }
       }
@@ -81,7 +90,7 @@ IslandButton {
   function loadPanel() {
     if (!root.bar || panelLoader.status !== Loader.Null) return
     panelLoader.setSource(Qt.resolvedUrl("ControlCenterPanel.qml"), {
-      anchorItem: root,
+      anchorItem: root.panelAnchor || root,
       bar: root.bar,
       owner: root,
       theme: root.theme,

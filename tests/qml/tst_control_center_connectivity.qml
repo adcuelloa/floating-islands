@@ -255,15 +255,16 @@ Item {
     }
 
     function test_rapidPresses() {
+      var badge = find(wifiTile, "radioIconBadge")
       for (var i = 0; i < 5; i++) wifiTile.activate()
       compare(fakeWifi.asked, [true], "one request while pending")
-      mouseClick(wifiTile)
-      mouseClick(wifiTile)
+      mouseClick(badge)
+      mouseClick(badge)
       compare(fakeWifi.asked.length, 1)
       fakeWifi.on = true
       fakeWifi.answer(true)
       compare(wifiTile.status, "on")
-      mouseClick(wifiTile)
+      mouseClick(badge)
       compare(fakeWifi.asked, [true, false], "the next request asks the other way")
     }
 
@@ -324,45 +325,55 @@ Item {
 
     function test_viewKeyboard() {
       var wifiToggle = tileOf("wifi").controls()[0]
+      var wifiCard = tileOf("wifi").controls()[1]
       wifiToggle.forceActiveFocus()
       keyClick(Qt.Key_Space)
       compare(fakeWifi.asked, [true])
       keyClick(Qt.Key_Right)
+      verify(wifiCard.activeFocus, "Right moves from Wi-Fi toggle to Wi-Fi card")
+      keyClick(Qt.Key_Right)
       var btToggle = tileOf("bluetooth").controls()[0]
-      verify(btToggle.activeFocus, "arrows move from Wi-Fi to Bluetooth")
+      verify(btToggle.activeFocus, "Right moves from Wi-Fi card to Bluetooth toggle")
       keyClick(Qt.Key_Return)
       compare(fakeBluetooth.asked, [true])
+      keyClick(Qt.Key_Left)
+      verify(wifiCard.activeFocus)
       keyClick(Qt.Key_Left)
       verify(wifiToggle.activeFocus)
       fakeBluetooth.available = false
       var order = view.controls()
-      verify(order.indexOf(btToggle) === -1, "an unavailable tile is skipped")
+      verify(order.indexOf(btToggle) === -1, "an unavailable toggle is skipped")
     }
 
     function test_viewOrder() {
       var order = view.controls()
       var wifiAt = order.indexOf(tileOf("wifi").controls()[0])
+      var wifiCardAt = order.indexOf(tileOf("wifi").controls()[1])
       var btAt = order.indexOf(tileOf("bluetooth").controls()[0])
       verify(wifiAt >= 0)
-      compare(btAt, wifiAt + 1)
+      compare(wifiCardAt, wifiAt + 1)
+      compare(btAt, wifiCardAt + 1)
     }
 
     function test_viewLinksToFullPanels() {
-      compare(tileOf("wifi").controls().length, 1, "no Network panel hosted: no link")
-      view.wifiPanelId = "omarchy.network"
+      // Wi-Fi and Bluetooth cards both open their internal detail pages.
+      compare(tileOf("wifi").controls().length, 2, "Wi-Fi has toggle and internal detail card")
+      compare(tileOf("bluetooth").controls().length, 2, "Bluetooth has toggle and internal detail card")
       view.bluetoothPanelId = "omarchy.bluetooth"
-      var wifiMore = tileOf("wifi").controls()[1]
-      var btMore = tileOf("bluetooth").controls()[1]
-      compare(wifiMore.accessibleName, "controlCenter.more.wifi")
-      mouseClick(wifiMore)
-      compare(panelSpy.count, 1)
-      compare(panelSpy.signalArguments[0][0], "omarchy.network")
-      compare(fakeWifi.asked.length, 0, "the link does not toggle the radio")
-      btMore.forceActiveFocus()
+      var wifiCard = tileOf("wifi").controls()[1]
+      var btCard = tileOf("bluetooth").controls()[1]
+      compare(wifiCard.Accessible.name, "controlCenter.more.wifi")
+      mouseClick(wifiCard)
+      compare(view.page, "wifi", "clicking Wi-Fi card opens internal Wi-Fi page")
+      compare(fakeWifi.asked.length, 0, "the card click does not toggle the radio")
+      view.showMain()
+      btCard.forceActiveFocus()
       keyClick(Qt.Key_Enter)
-      compare(panelSpy.signalArguments[1][0], "omarchy.bluetooth")
+      compare(view.page, "bluetooth", "activating Bluetooth card opens internal Bluetooth page")
+      compare(fakeBluetooth.asked.length, 0, "the card click does not toggle Bluetooth")
+      view.showMain()
       fakeWifi.available = false
-      compare(tileOf("wifi").controls().length, 1, "the panel stays reachable without Wi-Fi")
+      compare(tileOf("wifi").controls().length, 1, "the Wi-Fi detail card stays reachable without Wi-Fi")
     }
 
     function test_viewKeepsItsHeight() {
@@ -400,6 +411,7 @@ Item {
     function test_focusRingOnLitTiles() {
       var tile = tileOf("wifi")
       var toggle = tile.controls()[0]
+      var card = tile.controls()[1]
       view.keyboardShown = true
       toggle.forceActiveFocus()
       verify(toggle.activeFocus)
@@ -407,12 +419,14 @@ Item {
       verify(!find(tile, "litFocusRing").visible)
       fakeWifi.on = true
       compare(tile.status, "on")
-      // Lit: drawn inside the fill, in a colour that differs from it (an edge
-      // ring would sit against the panel's dark background, live 2026-11-02).
+      // Neutral card surface even when active: accent lives on the circular icon badge.
+      var badge = find(tile, "radioIconBadge")
+      verify(badge !== null && Qt.colorEqual(badge.color, testTheme.accent), "lit: circular badge takes accent")
+      verify(!Qt.colorEqual(card.color, testTheme.accent), "lit: card surface stays neutral")
       var ring = find(tile, "litFocusRing")
-      verify(ring.visible, "lit: the inset ring")
-      verify(!Qt.colorEqual(ring.border.color, toggle.color))
-      verify(ring.width < toggle.width)
+      verify(ring.visible, "lit: focus ring visible")
+      verify(!Qt.colorEqual(ring.border.color, badge.color))
+      verify(ring.width < badge.width)
       toggle.focus = false
       view.forceActiveFocus()
       verify(!ring.visible, "only while focused")

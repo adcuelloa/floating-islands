@@ -2,18 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../logic/ControlCenter.js" as Model
 
-// The power profile: one segment per profile the daemon offers, the active
-// one lit. It shows only the observed profile. A press asks Omarchy for the
-// other profile on the current power source and reads "pending" until both
-// the command has exited and the profile is observed
-// (logic/ControlCenter.js profileOutcome). Then:
-//   - *unsaved* when the profile is active but the helper failed, so
-//     Omarchy may not remember it for this power source;
-//   - *failed* when the profile never became active;
-//   - *superseded* when the power source changed meanwhile (Omarchy then
-//     applies that source's profile, which is what is shown).
-// Further presses are ignored while a request is pending. Arrow keys only
-// move focus (the view's navigation); Space/Enter select.
+// The power profile: a recessed segmented pill track with one segment per
+// profile the daemon offers, the active one lit. It shows only the observed
+// profile. Arrow keys move focus (the view's navigation); Space/Enter select.
 Column {
   id: root
 
@@ -27,6 +18,10 @@ Column {
   property bool keyboardShown: false
 
   readonly property real s: theme.m.scale
+  readonly property real naturalWidth: available
+    ? Math.ceil(provider.profiles.length * (Math.round(88 * s * Math.max(1, theme.fontScale)) + 2 * Math.round(6 * s))
+        + Math.max(0, provider.profiles.length - 1) * Math.round(4 * s) + 2 * Math.round(3 * s))
+    : 0
   readonly property bool available: !!provider && provider.available === true && provider.profiles.length > 0
   readonly property string current: available ? String(provider.current || "") : ""
   readonly property string source: provider && provider.onBattery ? "battery" : "ac"
@@ -125,9 +120,10 @@ Column {
       textFormat: Text.PlainText
       elide: Text.ElideRight
       text: root.strings.t("controlCenter.powerProfile")
-      color: root.theme.foreground
+      color: root.theme.secondaryText
       font.family: root.theme.textFamily
       font.pixelSize: Math.round(12 * root.theme.fontScale)
+      font.weight: Font.Medium
     }
 
     // As wide as the widest note (up to 60 % of the row, wrapping past it),
@@ -147,91 +143,104 @@ Column {
     }
   }
 
-  Row {
-    id: row
+  Rectangle {
+    id: track
+
+    readonly property real inset: Math.round(3 * root.s)
 
     width: parent.width
-    spacing: Math.round(6 * root.s)
+    height: row.implicitHeight + 2 * inset
     visible: root.available
+    radius: Math.round(10 * root.s)
+    color: root.theme.raised
+    border.width: 0
 
-    Repeater {
-      id: segments
+    Row {
+      id: row
 
-      model: root.available ? root.provider.profiles : []
+      x: track.inset
+      y: track.inset
+      width: track.width - 2 * track.inset
+      spacing: Math.round(4 * root.s)
 
-      Rectangle {
-        id: segment
+      Repeater {
+        id: segments
 
-        required property string modelData
-        readonly property bool lit: modelData === root.current
-        readonly property bool asked: root.request !== null && root.request.target === modelData
-        readonly property color ink: lit ? root.theme.accentForeground : root.theme.foreground
+        model: root.available ? root.provider.profiles : []
 
-        objectName: "profile:" + modelData
-        width: (row.width - (segments.count - 1) * row.spacing) / Math.max(1, segments.count)
-        height: Math.max(Math.round(34 * root.s), name.implicitHeight + 2 * Math.round(7 * root.s))
-        radius: Math.round(8 * root.s)
-        color: lit ? root.theme.accent
-          : (pointer.pressed ? root.theme.pressed : (pointer.containsMouse ? root.theme.hover : root.theme.surface))
-        border.width: activeFocus && root.keyboardShown && !lit ? Math.max(1, Math.round(1.5 * root.s)) : 1
-        border.color: activeFocus && root.keyboardShown && !lit ? root.theme.accent : root.theme.border
-        activeFocusOnTab: true
-        enabled: root.available
-
-        Accessible.role: Accessible.RadioButton
-        Accessible.checkable: true
-        Accessible.checked: segment.lit
-        Accessible.name: name.text
-        Accessible.description: segment.asked ? root.strings.t("controlCenter.switching") : root.statusText
-        Accessible.onPressAction: root.select(segment.modelData)
-
-        Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.select(segment.modelData)
-            event.accepted = true
-          }
-        }
-
-        Text {
-          id: name
-          objectName: "profileLabel"
-          anchors.centerIn: parent
-          width: parent.width - 2 * Math.round(6 * root.s)
-          horizontalAlignment: Text.AlignHCenter
-          textFormat: Text.PlainText
-          wrapMode: Text.Wrap
-          maximumLineCount: 2
-          elide: Text.ElideRight
-          text: root.strings.t("controlCenter.profile." + segment.modelData)
-          // Switching shows as secondary text, except while pressed: the
-          // pressed fill (foreground at 0.14) is not among the grounds
-          // secondaryText is made readable on (3.7-4.2:1 there); ink is
-          // at least 5.3:1 on it.
-          color: segment.asked && !pointer.pressed ? root.theme.secondaryText : segment.ink
-          font.family: root.theme.textFamily
-          font.pixelSize: Math.round(12 * root.theme.fontScale)
-          font.weight: segment.lit ? Font.DemiBold : Font.Normal
-        }
-
-        // The focus ring on the lit segment, drawn inside the fill (as on
-        // the tiles), so it shows against the accent.
         Rectangle {
-          objectName: "litFocusRing"
-          anchors.fill: parent
-          anchors.margins: Math.round(3 * root.s)
-          radius: Math.max(0, parent.radius - Math.round(3 * root.s))
-          color: "transparent"
-          border.width: Math.max(1, Math.round(1.5 * root.s))
-          border.color: root.theme.accentForeground
-          visible: segment.activeFocus && root.keyboardShown && segment.lit
-        }
+          id: segment
 
-        MouseArea {
-          id: pointer
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: root.select(segment.modelData)
+          required property string modelData
+          readonly property bool lit: modelData === root.current
+          readonly property bool asked: root.request !== null && root.request.target === modelData
+          readonly property color ink: lit ? root.theme.accentForeground : root.theme.foreground
+
+          objectName: "profile:" + modelData
+          width: (row.width - (segments.count - 1) * row.spacing) / Math.max(1, segments.count)
+          height: Math.max(Math.round(30 * root.s), name.implicitHeight + 2 * Math.round(5 * root.s))
+          radius: Math.round(8 * root.s)
+          color: lit ? root.theme.accent
+            : (pointer.pressed ? root.theme.pressed : (pointer.containsMouse ? root.theme.hover : "transparent"))
+          border.width: activeFocus && root.keyboardShown && !lit ? Math.max(1, Math.round(1.5 * root.s)) : 0
+          border.color: activeFocus && root.keyboardShown && !lit ? root.theme.accent : "transparent"
+          activeFocusOnTab: true
+          enabled: root.available
+
+          Accessible.role: Accessible.RadioButton
+          Accessible.checkable: true
+          Accessible.checked: segment.lit
+          Accessible.name: name.text
+          Accessible.description: segment.asked ? root.strings.t("controlCenter.switching") : root.statusText
+          Accessible.onPressAction: root.select(segment.modelData)
+
+          Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+              root.select(segment.modelData)
+              event.accepted = true
+            }
+          }
+
+          Text {
+            id: name
+            objectName: "profileLabel"
+            anchors.centerIn: parent
+            width: parent.width - 2 * Math.round(6 * root.s)
+            horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            text: root.strings.t("controlCenter.profile." + segment.modelData)
+            // Switching shows as secondary text, except while pressed: the
+            // pressed fill (foreground at 0.14) is not among the grounds
+            // secondaryText is made readable on; ink is at least 5.3:1 on it.
+            color: segment.asked && !pointer.pressed ? root.theme.secondaryText : segment.ink
+            font.family: root.theme.textFamily
+            font.pixelSize: Math.round(12 * root.theme.fontScale)
+            font.weight: segment.lit ? Font.DemiBold : Font.Normal
+          }
+
+          // The focus ring on the lit segment, drawn inside the fill, so it
+          // shows clearly against the accent.
+          Rectangle {
+            objectName: "litFocusRing"
+            anchors.fill: parent
+            anchors.margins: Math.round(3 * root.s)
+            radius: Math.max(0, parent.radius - Math.round(3 * root.s))
+            color: "transparent"
+            border.width: Math.max(1, Math.round(1.5 * root.s))
+            border.color: root.theme.accentForeground
+            visible: segment.activeFocus && root.keyboardShown && segment.lit
+          }
+
+          MouseArea {
+            id: pointer
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.select(segment.modelData)
+          }
         }
       }
     }

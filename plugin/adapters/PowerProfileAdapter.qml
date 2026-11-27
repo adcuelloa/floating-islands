@@ -39,6 +39,14 @@ Scope {
   readonly property string degraded: root.available ? root.daemon.degraded : ""
   readonly property bool onBattery: root.active && UPower.onBattery === true
   readonly property string source: root.onBattery ? "battery" : "ac"
+  readonly property var batteryDevice: root.active ? UPower.displayDevice : null
+  readonly property var batteryInfo: Model.batteryState(batteryDevice, {
+    Charging: UPowerDeviceState.Charging,
+    Discharging: UPowerDeviceState.Discharging,
+    FullyCharged: UPowerDeviceState.FullyCharged,
+    PendingCharge: UPowerDeviceState.PendingCharge
+  }, root.onBattery)
+  readonly property bool batteryPresent: batteryInfo.present === true
   readonly property bool busy: setProcess.running || setProcess.done !== null
 
   function request(profile, done) {
