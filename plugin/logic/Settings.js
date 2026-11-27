@@ -19,7 +19,8 @@ var DEFAULTS = {
   mediaEqualizer: "animated",
   launcherIcon: "omarchy",
   titleIcon: "app",
-  controlCenter: false
+  controlCenter: false,
+  batteryPercentage: false
 }
 
 var LOCALES = ["auto", "en", "es", "ja"]
@@ -64,6 +65,7 @@ function read(barConfig, key) {
   out.titleIcon = TITLE_ICONS.indexOf(raw.titleIcon) !== -1 ? raw.titleIcon : DEFAULTS.titleIcon
   // Off unless asked for, while the Control Center is being built.
   out.controlCenter = raw.controlCenter === true
+  out.batteryPercentage = raw.batteryPercentage === true
   out.trialInstance = typeof raw.trialInstance === "string" && /^[A-Za-z0-9_.-]{1,160}$/.test(raw.trialInstance)
     ? raw.trialInstance : ""
   return out

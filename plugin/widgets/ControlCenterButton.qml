@@ -55,8 +55,9 @@ IslandButton {
   onClicked: function(button) { if (button === Qt.LeftButton) root.toggle() }
 
   StrokeIcon {
-    icon: Icons.controlCenter
-    size: Math.round(18 * root.theme.m.scale)
+    icon: Icons.controlCenterToggles
+    size: Math.round(16 * root.theme.m.scale)
+    strokeWidth: 1.65
     color: root.theme.foreground
   }
 

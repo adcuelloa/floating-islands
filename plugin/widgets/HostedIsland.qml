@@ -60,7 +60,14 @@ Island {
   // A native control at the start of the island (the Control Center entry),
   // or nothing. It is not a hosted widget, so it takes no hotkey number.
   property Component leading: null
-  readonly property Item leadingItem: leadingLoader.item
+  readonly property Item leadingItem: leadingLoader.item as Item
+  // A native control at the end of the island (the independent Battery widget),
+  // or nothing. Also unnumbered.
+  property Component trailing: null
+  readonly property Item trailingItem: trailingLoader.item as Item
+  // Hosted widget ids whose ordinary bar button is replaced by a native
+  // Floating Islands control while staying mounted for native panel handover.
+  property var replacedIds: []
 
   Loader {
     id: leadingLoader
@@ -87,7 +94,8 @@ Island {
       required property int index
       required property string wid
       readonly property alias fill: fill
-      readonly property bool shown: slot.visual !== null && slot.visual.visible && slot.visual.implicitWidth > 0
+      readonly property bool replaced: Array.isArray(root.replacedIds) && root.replacedIds.indexOf(slot.moduleName) !== -1
+      readonly property bool shown: !replaced && slot.visual !== null && slot.visual.visible && slot.visual.implicitWidth > 0
       readonly property bool hasPrecedingVisible: {
         if (leadingLoader.active) return true
         for (var k = 0; k < index; k++) {
@@ -225,6 +233,39 @@ Island {
           PointHandler { id: press; acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton }
         }
       }
+    }
+  }
+
+  // Trailing native control slot (e.g. independent BatteryButton). Never hidden
+  // itself so `shown` can read the loaded item's effective visibility cleanly;
+  // an absent or hidden trailing control takes zero width and zero gap.
+  Item {
+    id: trailingSlot
+
+    readonly property Item visual: trailingLoader.item as Item
+    readonly property bool shown: trailingLoader.active && visual !== null && visual.visible && visual.implicitWidth > 0
+    readonly property bool hasPrecedingVisible: {
+      if (leadingLoader.active && root.leadingItem && root.leadingItem.visible && root.leadingItem.implicitWidth > 0) return true
+      for (let k = 0; k < slots.count; k++) {
+        let prev = slots.itemAt(k)
+        if (prev && prev.width > 0) return true
+      }
+      return false
+    }
+    readonly property real gap: shown && hasPrecedingVisible ? root.theme.m.itemGap : 0
+    readonly property real contentWidth: shown ? visual.implicitWidth : 0
+
+    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+    width: shown ? (gap + contentWidth) : 0
+    height: root.theme.m.islandHeight - 2 * root.theme.m.buttonInset
+
+    Loader {
+      id: trailingLoader
+
+      x: trailingSlot.gap
+      anchors.verticalCenter: parent.verticalCenter
+      active: root.trailing !== null
+      sourceComponent: root.trailing
     }
   }
 }

@@ -278,9 +278,11 @@ Item {
     id: hiddenWatch
   }
 
+  readonly property var replacedHostedIds: settings.controlCenter && powerProfile.batteryPresent ? ["omarchy.power"] : []
+
   readonly property WidgetHosting hosting: WidgetHosting {
     bar: root
-    unnumbered: Settings.unnumberedIds(root.hostedEntries)
+    unnumbered: Settings.unnumberedIds(root.hostedEntries).concat(root.replacedHostedIds)
   }
 
   Variants {
@@ -378,6 +380,14 @@ Item {
     // while bar.islands.controlCenter is off.
     function toggleControlCenter(): string {
       return ControlCenter.ipcToggle(root.settings.controlCenter, root.focusedSurface())
+    }
+
+    // The independent Battery & Power popover on the focused output.
+    function toggleBattery(): string {
+      if (!root.settings.controlCenter) return "disabled"
+      var target = root.focusedSurface()
+      if (!target) return "no-surface"
+      return target.toggleBattery()
     }
 
     // Pins or unpins the media controls on the focused output (for a hotkey).

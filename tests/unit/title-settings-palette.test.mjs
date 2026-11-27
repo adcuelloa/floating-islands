@@ -31,10 +31,12 @@ test("app kinds pick the design's icons", () => {
 test("settings fall back to defaults on missing or malformed values", () => {
   assert.deepEqual(plain(Settings.read({}, "islands")), {
     density: "compact", tier: "auto", timeFormat: "HH:mm", showTitle: true, hostWidgets: true, hosted: null, extraHosted: [], trialInstance: "",
-    locale: "auto", showMedia: true, mediaEqualizer: "animated", launcherIcon: "omarchy", titleIcon: "app", controlCenter: false,
+    locale: "auto", showMedia: true, mediaEqualizer: "animated", launcherIcon: "omarchy", titleIcon: "app", controlCenter: false, batteryPercentage: false,
   });
   assert.equal(Settings.read({ islands: { controlCenter: true } }, "islands").controlCenter, true);
   assert.equal(Settings.read({ islands: { controlCenter: "yes" } }, "islands").controlCenter, false, "only a real true turns it on");
+  assert.equal(Settings.read({ islands: { batteryPercentage: true } }, "islands").batteryPercentage, true);
+  assert.equal(Settings.read({ islands: { batteryPercentage: "yes" } }, "islands").batteryPercentage, false);
   const read = plain(Settings.read({ islands: { density: "huge", tier: "minimal", timeFormat: "", showTitle: false, hosted: ["ok.id", "../x", 3, { id: "obj.id" }, "ok.id"] } }, "islands"));
   assert.equal(read.density, "compact");
   assert.equal(read.tier, "minimal");

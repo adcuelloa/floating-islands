@@ -99,6 +99,14 @@ function forKind(kind) {
 // Control Center icons (standardized on Lucide 1.79.0 for consistent geometry).
 // Lucide `sliders-horizontal` (ISC).
 var controlCenter = { stroke: "M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3" }
+// Compact two-toggle Control Center symbol (Lucide 24x24 geometry, ISC-style;
+// optically centered at 12,12 with 17x17 viewBox footprint -> ~11.3px at 16px).
+var controlCenterToggles = {
+  stroke: "M7 3.5h10a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 1 0-7z" +
+          "M7 13.5h10a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 1 0-7z",
+  fill:   "M17 5.35a1.65 1.65 0 1 0 0 3.3a1.65 1.65 0 1 0 0-3.3" +
+          "M7 15.35a1.65 1.65 0 1 0 0 3.3a1.65 1.65 0 1 0 0-3.3"
+}
 // Lucide `moon` (Feather MIT).
 var nightlight = {
   stroke: "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"

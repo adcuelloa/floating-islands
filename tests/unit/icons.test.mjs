@@ -8,8 +8,9 @@ const ALL_KEYS = [
   "grid",
   "terminal", "browser", "code", "note", "empty", "generic",
   "previous", "next", "play", "pause",
-  "controlCenter", "nightlight", "stayAwake", "doNotDisturb",
+  "controlCenter", "controlCenterToggles", "nightlight", "stayAwake", "doNotDisturb",
   "speaker", "speakerMuted", "brightness", "wifi", "bluetooth", "chevron",
+  "battery", "batteryCharging",
 ];
 
 test("every icon exports normalized PathSvg data with absolute subpath moves", () => {

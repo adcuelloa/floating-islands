@@ -315,17 +315,26 @@ Item {
     }
 
     function test_modularDashboardAlternatives() {
-      // Revised default: modularExpandedMedia, no visible dashboard heading,
-      // side-by-side Connectivity, frameless Quick Settings, expanded artwork media, compact battery pill.
+      // CC6.2 default: modularExpandedMedia, no visible dashboard heading,
+      // no battery pill or reserved header space, side-by-side Connectivity,
+      // frameless Quick Settings, expanded artwork media.
+      fakeIndicators.activeCount = 0
+      wait(20)
       compare(find(view, "pageTitle").visible, false)
       compare(find(view, "groupBattery").visible, false)
       compare(find(view, "groupMediaCompact").visible, false)
       compare(find(view, "groupMedia").visible, true)
       compare(find(view, "groupSystem").frameless, true)
-      compare(find(view, "compactBatteryPill").visible, true)
+      compare(find(view, "compactBatteryPill"), null, "temporary battery pill removed")
+      compare(find(view, "powerAccessButton").visible, false, "no battery/power row on default dashboard when battery is present")
+      compare(find(view, "pageScroll").anchors.topMargin, 0, "no reserved header space when header is empty")
 
-      // Clicking compact battery pill opens existing Battery & Power page with visible heading
-      mouseClick(find(view, "compactBatteryPill"))
+      // Desktop without battery keeps fallback Power access row inside Control Center.
+      fakePower.batteryPresent = false
+      fakePower.batteryInfo = ({ present: false, percent: -1, status: "unavailable", charging: false, timeSeconds: 0, rateWatts: 0 })
+      wait(20)
+      compare(find(view, "powerAccessButton").visible, true, "desktop fallback Power button shown without battery")
+      mouseClick(find(view, "powerAccessButton"))
       wait(20)
       compare(view.page, "power")
       compare(find(view, "pageTitle").visible, true)
@@ -334,24 +343,27 @@ Item {
       wait(20)
       compare(view.page, "main")
       compare(find(view, "pageTitle").visible, false)
+      fakePower.batteryPresent = true
+      fakePower.batteryInfo = ({ present: true, percent: 82, status: "discharging", charging: false, timeSeconds: 7200, rateWatts: 10 })
+      wait(20)
 
-      // Reusable alternative: modularCompactMedia in top row + frameless Quick Settings + compact battery pill
+      // Reusable alternative: modularCompactMedia in top row + frameless Quick Settings (no battery pill)
       view.dashboardVariant = "modularCompactMedia"
       wait(20)
       compare(find(view, "groupBattery").visible, false)
       compare(find(view, "groupMediaCompact").visible, true)
       compare(find(view, "groupMedia").visible, false)
       compare(find(view, "groupSystem").frameless, true)
-      compare(find(view, "compactBatteryPill").visible, true)
+      compare(find(view, "compactBatteryPill"), null)
 
-      // Reusable alternative: default preserves Battery card
+      // Reusable alternative: default preserves legacy CC5.2 Battery card
       view.dashboardVariant = "default"
       wait(20)
       compare(find(view, "groupBattery").visible, true)
       compare(find(view, "groupMediaCompact").visible, false)
       compare(find(view, "groupMedia").visible, true)
       compare(find(view, "groupSystem").frameless, false)
-      compare(find(view, "compactBatteryPill").visible, false)
+      fakeIndicators.activeCount = 2
     }
 
     function test_mediaPausedAndCompactSizing() {

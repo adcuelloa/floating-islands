@@ -223,6 +223,12 @@ output, hiding optional widgets, or using `auto` tier selection.
 10. **Open upstream questions:** mixed-scale multi-monitor `KeyboardPanel`
     ordering, notification history API for bar plugins, and `PluginBarApi`
     anchor redirection for icon folding.
+11. **`KeyboardPanel` outer corner radius:** `qs.Ui.KeyboardPanel` binds its
+    private outer `BorderSurface` directly to `Style.cornerRadius` with no
+    public radius property. Floating Islands retains `KeyboardPanel` to
+    preserve native Wayland focus priming, cross-monitor dismissal, anchoring,
+    and popup coordination, and defers custom outer panel corner radius to a
+    minimal upstream `KeyboardPanel` extension or future Adaptive Drawers work.
 
 ## Status island parity (hosted widgets)
 

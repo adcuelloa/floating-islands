@@ -4,10 +4,11 @@ import "../components"
 import "../theme/Icons.js" as Icons
 import "../logic/ControlCenter.js" as Model
 
-// Internal Battery & Power detail page for the Control Center.
-// Reuses PowerProfileAdapter (batteryInfo + power-profiles-daemon) and
-// ControlCenterProfiles, with a clean AC-power fallback on desktops without
-// a battery and optional handover to the full native omarchy.power panel.
+// Internal Battery & Power detail page for the Control Center and direct
+// BatteryPanel. Reuses PowerProfileAdapter (batteryInfo + omarchy-battery-status
+// + power-profiles-daemon) and ControlCenterProfiles with full native parity
+// (redundant native fallback button eliminated; omarchy.power remains hosted
+// and summonable via shortcuts/IPC/All panels).
 Column {
   id: root
 
@@ -24,25 +25,49 @@ Column {
   readonly property real preferredWidth: Math.ceil(profiles.naturalWidth + 2 * cardPadding)
   readonly property var battery: provider && provider.batteryInfo
     ? provider.batteryInfo
-    : ({ present: false, percent: -1, status: "unavailable", charging: false, timeSeconds: 0 })
-  readonly property bool batteryPresent: battery.present === true
-  readonly property int percent: batteryPresent ? battery.percent : 0
-  readonly property bool charging: batteryPresent && battery.charging === true
-  readonly property bool onBattery: !!provider && provider.onBattery === true
-  readonly property string durationText: batteryPresent ? Model.formatDuration(battery.timeSeconds) : ""
+    : ({ present: false, percent: -1, status: "unavailable", charging: false, timeSeconds: 0, rateWatts: 0 })
+  readonly property var details: provider && provider.batteryDetails ? provider.batteryDetails : null
+  readonly property var visual: Model.batteryVisualState(battery)
+  readonly property bool batteryPresent: visual.visible
+  readonly property int percent: batteryPresent ? visual.percent : 0
+  readonly property bool charging: visual.charging
+  readonly property bool lowBattery: visual.low
+  readonly property bool chargeRateFresh: !provider || provider.chargeRateFresh !== false
+  readonly property bool holding: batteryPresent && !usingBattery && (visual.holding || (chargeRateFresh && !!details && details.holding === true))
+  // Authoritative power-source model: never shadows `battery` and always agrees
+  // with battery state + provider.source across AC disconnect/reconnect transitions.
+  readonly property bool usingBattery: batteryPresent
+    ? (battery.status === "discharging" || (battery.status !== "charging" && battery.status !== "full" && battery.status !== "holding" && !!provider && provider.source === "battery"))
+    : (!!provider && provider.source === "battery")
+  readonly property string durationText: {
+    if (!batteryPresent || holding || visual.full) return ""
+    if (details && details.time) {
+      if ((charging && details.state === "charging") || (usingBattery && details.state === "discharging")) {
+        return details.time
+      }
+    }
+    return Model.formatDuration(battery.timeSeconds)
+  }
   readonly property string stateLabel: {
     if (!batteryPresent) return strings.t("controlCenter.acPower")
+    if (holding) return strings.t("controlCenter.batteryHolding")
     if (battery.status === "charging") return strings.t("controlCenter.charging")
-    if (battery.status === "discharging") return strings.t("controlCenter.discharging")
+    if (battery.status === "discharging") return lowBattery ? strings.t("controlCenter.batteryLow") : strings.t("controlCenter.discharging")
     if (battery.status === "full") return strings.t("controlCenter.batteryFull")
     return strings.t("controlCenter.pluggedIn")
   }
   readonly property string detailText: durationText !== "" ? (stateLabel + " · " + durationText) : stateLabel
+  readonly property int limitPercent: details && details.limitPercent > 0 && details.limitPercent < 100 ? details.limitPercent : -1
+  readonly property string capacitySummary: {
+    if (!details) return ""
+    let parts = []
+    if (details.size) parts.push(details.size)
+    if (details.cycles) parts.push(strings.t("controlCenter.power.cycles").arg(details.cycles))
+    return parts.join(" · ")
+  }
 
   function controls() {
-    var out = profiles.controls()
-    if (moreButton.visible && moreButton.enabled) out.push(moreButton)
-    return out
+    return profiles.controls()
   }
 
   function selectedProfileControl() {
@@ -73,18 +98,29 @@ Column {
         width: parent.width
         spacing: Math.round(10 * root.s)
 
-        Rectangle {
+          Rectangle {
           anchors.verticalCenter: parent.verticalCenter
           width: Math.round(36 * root.s)
           height: width
           radius: width / 2
           color: root.charging ? root.theme.accent : root.theme.raised
 
-          StrokeIcon {
+          BatteryGlyph {
+            visible: root.batteryPresent
             anchors.centerIn: parent
-            icon: root.batteryPresent ? (root.charging ? Icons.batteryCharging : Icons.battery) : Icons.power
+            visual: root.visual
+            size: Math.round(19 * root.s)
+            strokeWidth: 1.75
+            color: root.charging ? root.theme.accentForeground : (root.lowBattery ? root.theme.dangerText : root.theme.foreground)
+            colorDuration: root.theme.colorChange
+          }
+
+          StrokeIcon {
+            visible: !root.batteryPresent
+            anchors.centerIn: parent
+            icon: Icons.power
             size: Math.round(18 * root.s)
-            color: root.charging ? root.theme.accentForeground : root.theme.foreground
+            color: root.theme.foreground
           }
         }
 
@@ -133,7 +169,20 @@ Column {
             : 0
           height: parent.height
           radius: parent.radius
-          color: root.theme.accent
+          color: root.lowBattery ? root.theme.dangerText : root.theme.accent
+        }
+
+        // Subtle charge-limit tick marker when firmware reports an active charge threshold.
+        Rectangle {
+          objectName: "powerPageLimitMarker"
+          visible: root.limitPercent > 0
+          x: Math.max(0, Math.min(parent.width - width, Math.round(parent.width * root.limitPercent / 100) - Math.round(width / 2)))
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.max(2, Math.round(2 * root.s))
+          height: Math.round(11 * root.s)
+          radius: 1
+          color: root.theme.foreground
+          opacity: 0.7
         }
       }
 
@@ -162,7 +211,7 @@ Column {
             width: parent.width
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            text: root.onBattery ? root.strings.t("controlCenter.discharging") : root.strings.t("controlCenter.acPower")
+            text: root.usingBattery ? root.strings.t("controlCenter.discharging") : root.strings.t("controlCenter.acPower")
             color: root.theme.foreground
             font.family: root.theme.textFamily
             font.pixelSize: Math.round(12 * root.theme.fontScale)
@@ -178,9 +227,11 @@ Column {
             width: parent.width
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            text: root.battery.rateWatts > 0
-              ? root.strings.t("controlCenter.power.rate")
-              : (root.charging ? root.strings.t("controlCenter.power.timeToFull") : root.strings.t("controlCenter.power.timeRemaining"))
+            text: root.holding && root.details && root.details.threshold
+              ? root.strings.t("controlCenter.power.chargeLimit")
+              : (root.battery.rateWatts > 0
+                ? root.strings.t("controlCenter.power.rate")
+                : (root.charging ? root.strings.t("controlCenter.power.timeToFull") : root.strings.t("controlCenter.power.timeRemaining")))
             color: root.theme.secondaryText
             font.family: root.theme.textFamily
             font.pixelSize: Math.round(11 * root.theme.fontScale)
@@ -191,14 +242,44 @@ Column {
             width: parent.width
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            text: root.battery.rateWatts > 0
-              ? (root.battery.rateWatts.toFixed(1) + " W")
-              : (root.durationText !== "" ? root.durationText : "—")
+            text: root.holding && root.details && root.details.threshold
+              ? root.details.threshold
+              : (root.battery.rateWatts > 0
+                ? (root.battery.rateWatts.toFixed(1) + " W")
+                : (root.durationText !== "" ? root.durationText : "—"))
             color: root.theme.foreground
             font.family: root.theme.monoFamily
             font.pixelSize: Math.round(12 * root.theme.fontScale)
             font.weight: Font.Medium
           }
+        }
+      }
+
+      // Compact native capacity / cycle metadata when available from omarchy-battery-status.
+      Row {
+        objectName: "powerPageMetaRow"
+        visible: root.batteryPresent && root.capacitySummary !== ""
+        width: parent.width
+        spacing: Math.round(8 * root.s)
+
+        Text {
+          textFormat: Text.PlainText
+          text: root.strings.t("controlCenter.power.capacity")
+          color: root.theme.secondaryText
+          font.family: root.theme.textFamily
+          font.pixelSize: Math.round(11 * root.theme.fontScale)
+        }
+
+        Text {
+          objectName: "powerPageMetaValue"
+          width: Math.max(0, parent.width - parent.children[0].implicitWidth - parent.spacing)
+          horizontalAlignment: Text.AlignRight
+          textFormat: Text.PlainText
+          elide: Text.ElideRight
+          text: root.capacitySummary
+          color: root.theme.secondaryText
+          font.family: root.theme.monoFamily
+          font.pixelSize: Math.round(11 * root.theme.fontScale)
         }
       }
     }
@@ -226,58 +307,6 @@ Column {
       strings: root.strings
       provider: root.provider
       keyboardShown: root.keyboardShown
-    }
-  }
-
-  // Native omarchy.power handover when hosted.
-  Rectangle {
-    visible: root.panelId !== ""
-    width: parent.width
-    implicitHeight: moreButton.implicitHeight
-    radius: Math.round(16 * root.s)
-    color: root.theme.surface
-
-    IslandButton {
-      id: moreButton
-
-      objectName: "powerOpenNative"
-      width: parent.width
-      visible: root.panelId !== ""
-      theme: root.theme
-      restColor: "transparent"
-      radius: Math.round(16 * root.s)
-      horizontalPadding: root.cardPadding
-      contentSpacing: Math.round(10 * root.s)
-      implicitHeight: Math.round(38 * root.s)
-      active: activeFocus && root.keyboardShown
-      activeFocusOnTab: visible
-      accessibleName: root.strings.t("controlCenter.power.openPanel")
-      onClicked: function(button) { if (button === Qt.LeftButton) root.panelRequested(root.panelId) }
-      Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-          root.panelRequested(root.panelId)
-          event.accepted = true
-        }
-      }
-
-      Text {
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        width: moreButton.width - 2 * moreButton.horizontalPadding - Math.round(16 * root.s) - moreButton.contentSpacing
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        text: root.strings.t("controlCenter.power.openPanel")
-        color: root.theme.foreground
-        font.family: root.theme.textFamily
-        font.pixelSize: Math.round(13 * root.theme.fontScale)
-        font.weight: Font.Medium
-      }
-
-      StrokeIcon {
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        icon: Icons.chevron
-        size: Math.round(15 * root.s)
-        color: root.theme.secondaryText
-      }
     }
   }
 }

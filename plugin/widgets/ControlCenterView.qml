@@ -55,8 +55,8 @@ FocusScope {
   // "main" | "power" | "wifi" | "bluetooth" | "audio" | "panels".
   property string page: "main"
   // "default" (CC5.2 layout with Battery card) |
-  // "modularCompactMedia" (compact media in top-row split + frameless Quick Settings + compact battery pill) |
-  // "modularExpandedMedia" (default: side-by-side Connectivity + frameless Quick Settings + expanded artwork media + compact battery pill).
+  // "modularCompactMedia" (compact media in top-row split + frameless Quick Settings) |
+  // "modularExpandedMedia" (default: side-by-side Connectivity + frameless Quick Settings + expanded artwork media).
   property string dashboardVariant: "modularExpandedMedia"
   readonly property bool modularLayout: dashboardVariant !== "default"
   readonly property bool compactMediaSlot: dashboardVariant === "modularCompactMedia" && root.mediaService !== null
@@ -170,7 +170,7 @@ FocusScope {
     var radios = (!batteryCard.visible && root.connectivityColumns > 1)
       ? [wifiTile.controls().concat(bluetoothTile.controls())]
       : [wifiTile.controls(), bluetoothTile.controls()]
-    var batteryRow = batteryCard.visible ? batteryCard.controls() : (compactBatteryPill.visible ? compactBatteryPill.controls() : [])
+    var batteryRow = batteryCard.visible ? batteryCard.controls() : []
     var tileItems = []
     for (var i = 0; i < tiles.count; i++) tileItems.push(tiles.itemAt(i))
     var system = Model.rows(tileItems, root.systemColumns, root.focusable)
@@ -392,7 +392,6 @@ FocusScope {
       var h = 0
       if (backButton.visible) h = Math.max(h, backButton.implicitHeight)
       if (title.visible) h = Math.max(h, title.implicitHeight)
-      if (compactBatteryPill.visible) h = Math.max(h, compactBatteryPill.implicitHeight)
       if (indicatorsStrip.visible) h = Math.max(h, indicatorsStrip.implicitHeight)
       return h
     }
@@ -435,8 +434,8 @@ FocusScope {
       visible: root.page !== "main"
       anchors.left: backButton.visible ? backButton.right : parent.left
       anchors.leftMargin: backButton.visible ? Math.round(8 * root.s) : Math.round(2 * root.s)
-      anchors.right: compactBatteryPill.visible ? compactBatteryPill.left : (indicatorsStrip.visible ? indicatorsStrip.left : parent.right)
-      anchors.rightMargin: (compactBatteryPill.visible || indicatorsStrip.visible) ? Math.round(8 * root.s) : 0
+      anchors.right: indicatorsStrip.visible ? indicatorsStrip.left : parent.right
+      anchors.rightMargin: indicatorsStrip.visible ? Math.round(8 * root.s) : 0
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       elide: Text.ElideRight
@@ -453,23 +452,6 @@ FocusScope {
       font.pixelSize: Math.round(16 * root.theme.fontScale)
       font.weight: Font.DemiBold
       Accessible.role: Accessible.Heading
-    }
-
-    ControlCenterBattery {
-      id: compactBatteryPill
-
-      objectName: "compactBatteryPill"
-      visible: root.page === "main" && root.modularLayout && !!root.powerProfile && root.powerProfile.batteryPresent === true
-      variant: "compact"
-      anchors.right: indicatorsStrip.visible ? indicatorsStrip.left : parent.right
-      anchors.rightMargin: indicatorsStrip.visible ? Math.round(6 * root.s) : 0
-      anchors.verticalCenter: parent.verticalCenter
-      theme: root.theme
-      strings: root.strings
-      provider: root.powerProfile
-      hasDetail: true
-      keyboardShown: root.keyboardShown
-      onDetailRequested: root.showPower(compactBatteryPill)
     }
 
     ControlCenterIndicators {
@@ -738,7 +720,7 @@ FocusScope {
             id: powerAccessButton
 
             objectName: "powerAccessButton"
-            visible: !batteryCard.visible && !compactBatteryPill.visible && ((!!root.powerProfile && root.powerProfile.available === true) || root.powerPanelId !== "")
+            visible: !batteryCard.visible && !(!!root.powerProfile && root.powerProfile.batteryPresent === true) && ((!!root.powerProfile && root.powerProfile.available === true) || root.powerPanelId !== "")
             width: parent.width
             theme: root.theme
             restColor: root.theme.raised
@@ -747,7 +729,7 @@ FocusScope {
             contentSpacing: Math.round(8 * root.s)
             implicitHeight: Math.round(34 * root.s)
             active: activeFocus && root.keyboardShown
-            activeFocusOnTab: visible
+            activeFocusOnTab: true
             accessibleName: root.strings.t("controlCenter.more.power")
             onClicked: function(button) { if (button === Qt.LeftButton) root.showPower(powerAccessButton) }
             Keys.onPressed: function(event) {

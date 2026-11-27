@@ -493,6 +493,81 @@ test("batteryState and formatDuration: native UPower.displayDevice mapping", () 
   assert.equal(CC.panelId("power", ["omarchy.network"]), "");
 });
 
+test("batteryVisualState: charging, discharging, holding, full, low and unavailable", () => {
+  assert.deepEqual(plain(CC.batteryVisualState(null)),
+    { visible: false, state: "unavailable", percent: -1, level: 0, charging: false, full: false, low: false, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: false, percent: 50, status: "discharging" })),
+    { visible: false, state: "unavailable", percent: -1, level: 0, charging: false, full: false, low: false, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 64, status: "charging" })),
+    { visible: true, state: "charging", percent: 64, level: 0.64, charging: true, full: false, low: false, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 80, status: "holding" })),
+    { visible: true, state: "holding", percent: 80, level: 0.8, charging: false, full: false, low: false, holding: true });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 75, status: "discharging" })),
+    { visible: true, state: "discharging", percent: 75, level: 0.75, charging: false, full: false, low: false, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 20, status: "discharging" })),
+    { visible: true, state: "low", percent: 20, level: 0.2, charging: false, full: false, low: true, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 12, status: "charging" })),
+    { visible: true, state: "charging", percent: 12, level: 0.12, charging: true, full: false, low: false, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 100, status: "full" })),
+    { visible: true, state: "full", percent: 100, level: 1, charging: false, full: true, low: false, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 100, status: "pluggedIn" })),
+    { visible: true, state: "full", percent: 100, level: 1, charging: false, full: true, low: false, holding: false });
+  assert.deepEqual(plain(CC.batteryVisualState({ present: true, percent: 80, status: "pluggedIn" })),
+    { visible: true, state: "pluggedIn", percent: 80, level: 0.8, charging: false, full: false, low: false, holding: false });
+});
+
+test("powerSource, chargeThresholdActive, mergeProfileRead and parseBatteryStatus: native policy and holding semantics", () => {
+  const states = { Charging: 1, Discharging: 2, FullyCharged: 4, PendingCharge: 5 };
+  // Native per-source power-profile policy keys strictly on UPower.onBattery
+  // (external power availability), never battery discharge state.
+  assert.equal(CC.powerSource(false), "ac");
+  assert.equal(CC.powerSource(true), "battery");
+  assert.equal(CC.powerSource(undefined), "ac");
+
+  // An underpowered external charger (UPower.onBattery === false, battery
+  // Discharging) reports battery status "discharging" without changing the
+  // native "ac" profile policy key or claiming charge-limit holding.
+  const underpowered = plain(CC.batteryState({ isPresent: true, percentage: 0.72, state: 2, timeToEmpty: 5400, changeRate: 6.5 }, states, false, true));
+  assert.equal(underpowered.status, "discharging");
+  assert.equal(underpowered.charging, false);
+  assert.equal(underpowered.timeSeconds, 5400);
+  assert.equal(underpowered.rateWatts, 6.5);
+  assert.equal(CC.chargeThresholdActive({ isPresent: true, percentage: 0.72, state: 2, changeRate: 0 }, false, states, true), false);
+
+  // On-battery with transiently lagging PendingCharge must not report holding.
+  assert.equal(CC.batteryState({ isPresent: true, percentage: 0.8, state: 5 }, states, true, true).status, "discharging");
+
+  // Charge-limit holding detection (mirrors native omarchy power/Model.js).
+  assert.equal(CC.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: 5 }, false, states, true), true);
+  assert.equal(CC.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: 4 }, false, states, true), true);
+  assert.equal(CC.chargeThresholdActive({ isPresent: true, percentage: 1.0, state: 4 }, false, states, true), false);
+  assert.equal(CC.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: 1, changeRate: 0 }, false, states, false), false, "fresh plug-in 0W is transient, not holding");
+  assert.equal(CC.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: 1, changeRate: 0 }, false, states, true), true);
+  assert.equal(CC.batteryState({ isPresent: true, percentage: 0.8, state: 5 }, states, false, true).status, "holding");
+
+  // Stale busctl profile read reconciliation against newer PowerProfiles signals.
+  const staleRead = { available: true, profiles: ["power-saver", "balanced", "performance"], active: "performance", degraded: "" };
+  assert.deepEqual(plain(CC.mergeProfileRead(staleRead, "balanced", 1, 2)),
+    { available: true, profiles: ["power-saver", "balanced", "performance"], active: "balanced", degraded: "" });
+  assert.deepEqual(plain(CC.mergeProfileRead(staleRead, "balanced", 2, 2)), staleRead);
+  assert.deepEqual(plain(CC.mergeProfileRead(staleRead, "unknown", 1, 2)), staleRead);
+
+  // Native `omarchy-battery-status --shell` parser.
+  const parsed = plain(CC.parseBatteryStatus("percentage\t80%\nstate\tholding\nrate\t0W\nsize\t34Wh\ntime\t\ncycles\t0\nthreshold\t75-80%\n"));
+  assert.deepEqual(parsed, {
+    percentage: "80%",
+    state: "holding",
+    holding: true,
+    rate: "0W",
+    size: "34Wh",
+    time: "",
+    cycles: "0",
+    threshold: "75-80%",
+    limitPercent: 80
+  });
+  assert.equal(CC.parseBatteryStatus(""), null);
+});
+
 test("audio helpers: node classification, labels, and wpctl parsing", () => {
   assert.equal(CC.isShellAudioMeter("quickshell"), true);
   assert.equal(CC.isShellAudioMeter("quickshell-peak-monitor"), true);

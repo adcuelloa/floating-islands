@@ -50,6 +50,9 @@ QtObject {
   // Accent used as text on an island (the clock's weekday): kept where it
   // reads, moved toward the foreground just far enough otherwise.
   readonly property color islandAccentText: Palette.readable(accent, foreground, islandGrounds)
+  // Danger/urgent indicator on an island (e.g. low battery): urgent colour
+  // moved toward the foreground only as far as 4.5:1 needs on island grounds.
+  readonly property color islandDangerText: Palette.readable(danger, foreground, islandGrounds)
   // Text on a lit or selected control (the accent fill, composited on the
   // card): the theme's background or foreground when one reaches 4.5:1,
   // else the closer one moved toward black or white just far enough.

@@ -12,7 +12,28 @@ description: >
 Practical design and visual-verification guide for Floating Islands QML views
 (`plugin/widgets/`, `plugin/components/`, `plugin/theme/`).
 
-## 1. Visual Identity & Inspiration
+## 1. Native-First Investigation & Implementation Workflow
+
+Floating Islands complements Omarchy and must not become a parallel shell implementation. Before building or extending any native-related capability:
+
+1. **Inspect the installed Omarchy implementation first:** Read the actual installed widgets, panels, services, models, helpers, and defaults under `/usr/share/omarchy/shell/` and `/usr/share/omarchy/bin/` (do not assume upstream branch docs match the installed build).
+2. **Identify default native behavior and capabilities:** Record what Omarchy already computes, watches, persists, or exposes through public APIs and CLI helpers.
+3. **Prefer direct component reuse** where Omarchy's public plugin contract supports it.
+4. **Otherwise reuse native services, models, and helpers** (`firstPartyServiceFor`, Quickshell services, `omarchy-*` helpers) behind Floating Islands' own theme-aware presentation.
+5. **Preserve native semantics, safety, and configuration:** Keep power-source policies, transition guards, accessibility, and non-destructive config behavior coherent with Omarchy.
+6. **Add custom logic only for meaningful improvements** (e.g. Floating Islands card composition, optical icon alignment, unified Control Center UX). Native-first does **not** require visually cloning Omarchy or coupling to private upstream internals.
+7. **Native Fallback Elimination:** Keep explicit native fallback actions (`summonPanel` / hosted native panels) visible only while they provide meaningful capabilities not covered by Floating Islands. Remove redundant fallback actions once functional parity is verified (including hardware-dependent capabilities, native semantics, accessibility, and safety), while preserving underlying native components and restoring fallback access if upstream adds relevant uncovered functionality.
+8. **Document intentional deviations and upstream dependencies** in `docs/COMPATIBILITY.md`, `tests/contract/contract.tsv`, and `docs/upstream/capabilities.json`. When upstream introduces an equivalent or superior native mechanism, prefer simplifying or removing redundant custom logic.
+
+### Upstream Governance Separation
+
+Connect capability assumptions and upstream dependencies to the existing inventory (`docs/upstream/capabilities.json`, `docs/UPSTREAM_WATCH.md`) while keeping the three concerns distinct:
+
+- **Upstream Watch:** Detects relevant upstream changes.
+- **Upstream Canary:** Evaluates compatibility and behavioral regressions against new upstream builds.
+- **Upstream Feature Review:** Identifies new native capabilities and opportunities to simplify Floating Islands.
+
+## 2. Visual Identity & Inspiration
 
 Floating Islands blends two complementary desktop references inside Omarchy's
 native shell:
@@ -29,7 +50,7 @@ native shell:
   consistent corner radii (`16 * s` outer cards, `11-14 * s` inner tracks/tiles),
   quiet resting surfaces, and high-contrast active states.
 
-## 2. Native Omarchy & Theme Constraints
+## 3. Native Omarchy & Theme Constraints
 
 - **Colors**: Bind exclusively to `plugin/theme/Theme.qml` tokens (`background`,
   `foreground`, `surface`, `raised`, `card`, `accent`, `accentForeground`,
@@ -47,7 +68,7 @@ native shell:
   settings to force outer corner radii. Design inner cards and padding to
   harmonize cleanly inside the native frame.
 
-## 3. Hierarchy, Alignment & Optical Balance
+## 4. Hierarchy, Alignment & Optical Balance
 
 - **Group by user intent**: Pair related controls (e.g., Sound & Display
   sliders together in one card or visually aligned stack; Connectivity pills in
@@ -61,7 +82,7 @@ native shell:
   alignments (e.g., centered grid items above an unseparated left-aligned
   control without a divider or spacing cue).
 
-## 4. Responsive Geometry & Accessibility
+## 5. Responsive Geometry & Accessibility
 
 - **Responsive scaling**: Derive widths and column counts from `theme.m.scale`
   and `theme.fontScale` (`Model.columns(...)`) so large fonts drop columns
@@ -76,7 +97,7 @@ native shell:
 - **i18n parity**: Add any new user-facing string to `plugin/i18n/en.json`,
   `es.json`, and `ja.json` in the same change.
 
-## 5. Screenshot-Based Visual Evaluation
+## 6. Screenshot-Based Visual Evaluation
 
 Never rely solely on QML code or offscreen unit tests for visual polish:
 

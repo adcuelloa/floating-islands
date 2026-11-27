@@ -230,6 +230,8 @@ PanelWindow {
       registry: surface.bar.barWidgetRegistry
       screenName: surface.screenName
       leading: surface.bar.settings.controlCenter ? controlCenterEntry : null
+      trailing: surface.bar.settings.controlCenter ? batteryEntry : null
+      replacedIds: surface.bar.replacedHostedIds
     }
   }
 
@@ -260,10 +262,33 @@ PanelWindow {
     }
   }
 
+  Component {
+    id: batteryEntry
+
+    BatteryButton {
+      theme: surface.theme
+      strings: surface.bar.strings
+      bar: surface.bar.nativeBar
+      powerProfile: surface.bar.powerProfile
+      powerPanelId: surface.bar.controlCenterPowerPanelId
+      summon: surface.bar.summonPanel
+      defaultShowPercentage: surface.bar.settings.batteryPercentage
+      reach: surface.reach
+      panelAnchor: hosted
+    }
+  }
+
   // `floating-islands toggleControlCenter` (logic/ControlCenter.js ipcToggle).
   function toggleControlCenter() {
     var entry = hosted.leadingItem as ControlCenterButton
     if (!entry) return "disabled"
+    entry.toggle()
+    return surface.screenName
+  }
+
+  function toggleBattery() {
+    var entry = hosted.trailingItem as BatteryButton
+    if (!entry || !entry.batteryPresent) return "unavailable"
     entry.toggle()
     return surface.screenName
   }

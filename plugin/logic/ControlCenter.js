@@ -509,21 +509,70 @@ function profileOutcome(req, observed, source, graceOver, timedOut) {
   return graceOver || timedOut ? "failed" : "pending"
 }
 
+// Reconcile a busctl GetAll reply with PowerProfiles.profileChanged signals
+// that arrived while the read was in flight (mirrors native battery/Service.qml).
+function mergeProfileRead(parsed, signaledProfile, signalsAtStart, signalsNow) {
+  if (!parsed || !parsed.available) return parsed
+  if (signalsAtStart !== signalsNow && signaledProfile && parsed.profiles.indexOf(signaledProfile) !== -1) {
+    return {
+      available: true,
+      profiles: parsed.profiles,
+      active: signaledProfile,
+      degraded: parsed.degraded
+    }
+  }
+  return parsed
+}
+
+// Native per-source power profile key ("battery" | "ac").
+// Matches Omarchy's battery/Service.qml, omarchy-powerprofiles-set autodetect,
+// and power/Panel.qml: keyed strictly on external power availability
+// (UPower.onBattery) so an underpowered charger with a discharging battery does
+// not overwrite the saved battery profile preference.
+function powerSource(upowerOnBattery) {
+  return upowerOnBattery === true ? "battery" : "ac"
+}
+
+// Charge-limit holding detection, aligned with Omarchy's power/Model.js.
+// rateFresh is false briefly after AC connects while firmware/UPower still
+// reports 0 W so a fresh plug-in is not misclassified as holding.
+function chargeThresholdActive(device, onBattery, states, rateFresh) {
+  if (!device || device.isPresent !== true || onBattery === true) return false
+  var s = states || {}
+  var st = device.state
+  var rawPct = Number(device.percentage)
+  var fraction = isFinite(rawPct) ? Math.max(0, Math.min(1, rawPct)) : 0
+  if (st === s.Discharging) return false
+  if (st === s.PendingCharge) return true
+  if (st === s.FullyCharged && fraction < 0.99) return true
+  if (st !== s.Charging || fraction >= 0.99) return false
+  if (rateFresh === false) return false
+  var rate = Number(device.changeRate || 0)
+  var ttf = Number(device.timeToFull || 0)
+  return (isFinite(rate) && rate <= 0.2) || (isFinite(ttf) && ttf >= 8 * 60 * 60)
+}
+
 // Native battery state from UPower.displayDevice ({ isPresent, percentage,
 // state, timeToEmpty, timeToFull, changeRate }) and UPowerDeviceState enum values.
-function batteryState(device, states, onBattery) {
+// Distinguishes external power availability (`onBattery` = UPower.onBattery)
+// from actual battery flow (`device.state`): a battery discharging on an
+// underpowered external charger reports status "discharging" without changing
+// the native AC power-profile policy key.
+function batteryState(device, states, onBattery, rateFresh) {
   var none = { present: false, percent: -1, status: "unavailable", charging: false, timeSeconds: 0, rateWatts: 0 }
   if (!device || device.isPresent !== true) return none
   var rawPct = Number(device.percentage)
   var percent = isFinite(rawPct) ? Math.max(0, Math.min(100, Math.round(rawPct * 100))) : 0
   var st = device.state
   var s = states || {}
+  var onBat = onBattery === true
+  var holding = chargeThresholdActive(device, onBat, s, rateFresh)
   var status = "pluggedIn"
-  if (st === s.Charging) status = "charging"
+  if (holding) status = "holding"
+  else if (st === s.Charging) status = "charging"
   else if (st === s.Discharging) status = "discharging"
   else if (st === s.FullyCharged) status = "full"
-  else if (st === s.PendingCharge) status = "pluggedIn"
-  else if (onBattery) status = "discharging"
+  else if (onBat) status = "discharging"
   var timeSeconds = 0
   if (status === "discharging") timeSeconds = Math.max(0, Math.round(Number(device.timeToEmpty) || 0))
   else if (status === "charging") timeSeconds = Math.max(0, Math.round(Number(device.timeToFull) || 0))
@@ -536,6 +585,66 @@ function batteryState(device, states, onBattery) {
     charging: status === "charging",
     timeSeconds: timeSeconds,
     rateWatts: rateWatts
+  }
+}
+
+var BATTERY_STATUS_READ = ["omarchy-battery-status", "--shell"]
+
+// Parses `omarchy-battery-status --shell` tab-separated output into plain values
+// for capacity, cycles, charge limit threshold, live sysfs rate, and holding state.
+function parseBatteryStatus(text) {
+  var raw = {}
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var idx = lines[i].indexOf("\t")
+    if (idx <= 0) continue
+    raw[lines[i].substring(0, idx).trim()] = lines[i].substring(idx + 1).trim()
+  }
+  if (!raw.percentage && !raw.state) return null
+  var threshold = String(raw.threshold || "")
+  var limitPercent = -1
+  var limitMatch = /(\d{1,3})\s*%?$/.exec(threshold)
+  if (limitMatch) {
+    var n = parseInt(limitMatch[1], 10)
+    if (n > 0 && n < 100) limitPercent = n
+  }
+  return {
+    percentage: String(raw.percentage || ""),
+    state: String(raw.state || ""),
+    holding: String(raw.state || "") === "holding",
+    rate: String(raw.rate || ""),
+    size: String(raw.size || ""),
+    time: String(raw.time || ""),
+    cycles: String(raw.cycles || ""),
+    threshold: threshold,
+    limitPercent: limitPercent
+  }
+}
+
+var LOW_BATTERY_PERCENT = 20
+
+// Visual state for the independent bar battery widget and panel hero icon,
+// derived from batteryState(...) output without introducing another UPower tracker.
+function batteryVisualState(info) {
+  if (!info || info.present !== true) {
+    return { visible: false, state: "unavailable", percent: -1, level: 0, charging: false, full: false, low: false, holding: false }
+  }
+  var pct = Math.max(0, Math.min(100, Math.round(Number(info.percent) || 0)))
+  var status = String(info.status || "pluggedIn")
+  var state = "pluggedIn"
+  if (status === "holding") state = "holding"
+  else if (status === "charging") state = "charging"
+  else if (status === "full" || (status === "pluggedIn" && pct >= 99)) state = "full"
+  else if (status === "discharging") state = pct <= LOW_BATTERY_PERCENT ? "low" : "discharging"
+  return {
+    visible: true,
+    state: state,
+    percent: pct,
+    level: pct / 100,
+    charging: state === "charging",
+    full: state === "full",
+    low: state === "low",
+    holding: state === "holding"
   }
 }
 
