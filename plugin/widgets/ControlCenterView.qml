@@ -32,6 +32,9 @@ FocusScope {
   property string wifiPanelId: ""
   property string bluetoothPanelId: ""
   property string powerPanelId: ""
+  // adapters/DisplaysAdapter.qml (read-only in CC7.1), or null.
+  property var displays: null
+  property string displaysPanelId: ""
   // The power profile (adapters/PowerProfileAdapter.qml), or null.
   property var powerProfile: null
   // adapters/BrightnessAdapter.qml for this panel's output, or null.
@@ -52,7 +55,7 @@ FocusScope {
   readonly property real cardPadding: Math.round(11 * s)
   readonly property real innerWidth: Math.max(0, width - 2 * cardPadding)
   property bool keyboardShown: false
-  // "main" | "power" | "wifi" | "bluetooth" | "audio" | "panels".
+  // "main" | "power" | "wifi" | "bluetooth" | "audio" | "displays" | "panels".
   property string page: "main"
   // "default" (CC5.2 layout with Battery card) |
   // "modularCompactMedia" (compact media in top-row split + frameless Quick Settings) |
@@ -82,6 +85,7 @@ FocusScope {
     if (page === "bluetooth") return bluetoothPage.preferredWidth
     if (page === "power") return powerPage.preferredWidth
     if (page === "audio") return audioPage.preferredWidth
+    if (page === "displays") return displaysPage.preferredWidth
     return 0
   }
   readonly property real preferredWidth: Math.round(Math.max(mainWidth, Math.min(Math.round(460 * s), activePagePreferredWidth)))
@@ -165,6 +169,19 @@ FocusScope {
       var aOut = [[[backButton]]]
       for (var a = 0; a < aControls.length; a++) aOut.push([[aControls[a]]])
       return aOut
+    }
+    if (root.page === "displays") {
+      var dControls = displaysPage.controls()
+      var dCanvas = dControls.filter(function(c) { return c.objectName && c.objectName.indexOf("displayRect:") === 0 })
+      var dDisabled = dControls.filter(function(c) { return c.objectName && c.objectName.indexOf("disabledDisplay:") === 0 })
+      var dOther = dControls.filter(function(c) {
+        return !c.objectName || (c.objectName.indexOf("displayRect:") !== 0 && c.objectName.indexOf("disabledDisplay:") !== 0)
+      })
+      var dOut = [[[backButton]]]
+      if (dCanvas.length) dOut.push([dCanvas])
+      if (dDisabled.length) dOut.push([dDisabled])
+      for (var d = 0; d < dOther.length; d++) dOut.push([[dOther[d]]])
+      return dOut
     }
 
     var radios = (!batteryCard.visible && root.connectivityColumns > 1)
@@ -302,6 +319,11 @@ FocusScope {
     root.navigateTo("audio", origin || audio.moreControl())
   }
 
+  function showDisplays(origin) {
+    if (root.displays && typeof root.displays.refresh === "function") root.displays.refresh()
+    root.navigateTo("displays", origin || null)
+  }
+
   function showMain() {
     if (root.page === "main") return
     root.scrollMemory[root.page] = flick.contentY
@@ -325,10 +347,12 @@ FocusScope {
     root.memory = {}
     root.scrollMemory = {}
     root.returnTarget = null
+    displaysPage.selectedName = ""
+    displaysPage.resetDraft()
     flick.contentY = 0
     // Re-read what the services cannot say (rfkill) or a notification
     // might have missed (brightness), once per open.
-    for (var provider of [root.wifi, root.bluetooth, root.powerProfile, root.brightness, root.indicators])
+    for (var provider of [root.wifi, root.bluetooth, root.powerProfile, root.brightness, root.indicators, root.displays])
       if (provider && typeof provider.refresh === "function") provider.refresh()
     if (root.services && typeof root.services._refresh === "function") root.services._refresh()
     root.first()
@@ -339,6 +363,7 @@ FocusScope {
     if (page === "wifi") return wifiPage.implicitHeight
     if (page === "bluetooth") return bluetoothPage.implicitHeight
     if (page === "audio") return audioPage.implicitHeight
+    if (page === "displays") return displaysPage.implicitHeight
     if (page === "panels") return panelsPage.implicitHeight
     return dashboard.implicitHeight
   }
@@ -353,6 +378,11 @@ FocusScope {
   Keys.onPressed: function(event) {
     var mirrored = LayoutMirroring.enabled
     if (event.key === Qt.Key_Escape) {
+      if (root.page === "displays" && displaysPage.txPendingConfirm) {
+        displaysPage.revertPending()
+        event.accepted = true
+        return
+      }
       if (root.page !== "main") root.showMain()
       else root.closeRequested()
       event.accepted = true
@@ -444,6 +474,7 @@ FocusScope {
         if (root.page === "wifi") return root.strings.t("controlCenter.wifi")
         if (root.page === "bluetooth") return root.strings.t("controlCenter.bluetooth")
         if (root.page === "audio") return root.strings.t("controlCenter.audio")
+        if (root.page === "displays") return root.strings.t("controlCenter.displays")
         if (root.page === "panels") return root.strings.t("controlCenter.panels")
         return root.strings.t("controlCenter")
       }
@@ -650,7 +681,9 @@ FocusScope {
                   strings: root.strings
                   key: modelData.key
                   kind: modelData.kind || "toggle"
-                  proxy: root.services[modelData.key] || null
+                  proxy: modelData.key === "displays" && root.displays !== null
+                    ? ({ available: true, activate: function() { root.showDisplays(tileItem) } })
+                    : (root.services[modelData.key] || null)
                   confirmTimeout: root.confirmTimeout
                   keyboardShown: root.keyboardShown
                   onHoveredChanged: {
@@ -961,6 +994,20 @@ FocusScope {
         strings: root.strings
         provider: root.audioManager
         panelId: root.audioPanelId
+        keyboardShown: root.keyboardShown
+        onPanelRequested: function(id) { root.panelRequested(id) }
+      }
+
+      ControlCenterDisplaysPage {
+        id: displaysPage
+
+        objectName: "displaysPage"
+        visible: root.page === "displays"
+        width: parent.width
+        theme: root.theme
+        strings: root.strings
+        provider: root.displays
+        panelId: root.displaysPanelId
         keyboardShown: root.keyboardShown
         onPanelRequested: function(id) { root.panelRequested(id) }
       }

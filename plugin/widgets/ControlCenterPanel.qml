@@ -26,6 +26,8 @@ KeyboardPanel {
   property string wifiPanelId: ""
   property string bluetoothPanelId: ""
   property string powerPanelId: ""
+  property var displays: null
+  property string displaysPanelId: ""
   property var powerProfile: null
   property var brightness: null
   property var mediaService: null
@@ -83,6 +85,8 @@ KeyboardPanel {
       wifiPanelId: panel.wifiPanelId
       bluetoothPanelId: panel.bluetoothPanelId
       powerPanelId: panel.powerPanelId
+      displays: panel.displays
+      displaysPanelId: panel.displaysPanelId
       powerProfile: panel.powerProfile
       brightness: panel.brightness
       mediaService: panel.mediaService

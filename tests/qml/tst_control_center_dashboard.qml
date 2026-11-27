@@ -1282,7 +1282,7 @@ Item {
       verify(!bat.visible, "hidden when machine has no battery")
       power.batteryPresent = true
       view.powerPanelId = "omarchy.power"
-      wait(0)
+      wait(50) // Grid lays out on polish after columns changes 1 -> 2
       verify(bat.visible, "shown when battery is present")
       compare(find(bat, "batteryPercent").text, "80%")
       compare(find(bat, "batteryStatus").text, "Charging · 42m")

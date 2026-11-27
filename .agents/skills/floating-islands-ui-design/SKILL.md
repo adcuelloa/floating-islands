@@ -81,6 +81,12 @@ native shell:
 - **Optical balance**: Avoid empty vertical gaps, orphan buttons, or mixed
   alignments (e.g., centered grid items above an unseparated left-aligned
   control without a divider or spacing cue).
+- **Avoid redundant headings**: Omit outer titles that merely repeat the
+  trigger's purpose when context and navigation are already clear (for example,
+  standalone popout panels anchored to an obvious bar trigger). Retain compact
+  Back + page-title headers inside multi-page drill-down panels (such as
+  Control Center subpages), and preserve meaningful section labels and
+  `Accessible.name` metadata.
 
 ## 5. Responsive Geometry & Accessibility
 

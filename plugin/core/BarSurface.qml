@@ -252,6 +252,8 @@ PanelWindow {
       wifiPanelId: surface.bar.controlCenterWifiPanelId
       bluetoothPanelId: surface.bar.controlCenterBluetoothPanelId
       powerPanelId: surface.bar.controlCenterPowerPanelId
+      displays: surface.bar.displaysAdapter
+      displaysPanelId: surface.bar.controlCenterDisplaysPanelId
       powerProfile: surface.bar.powerProfile
       brightness: surface.brightness
       mediaService: surface.bar.mediaService

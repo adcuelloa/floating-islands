@@ -24,6 +24,8 @@ IslandButton {
   property string wifiPanelId: ""
   property string bluetoothPanelId: ""
   property string powerPanelId: ""
+  property var displays: null
+  property string displaysPanelId: ""
   property var powerProfile: null
   property var brightness: null
   property var mediaService: null
@@ -77,6 +79,8 @@ IslandButton {
         wifiPanelId: function() { return root.wifiPanelId },
         bluetoothPanelId: function() { return root.bluetoothPanelId },
         powerPanelId: function() { return root.powerPanelId },
+        displays: function() { return root.displays },
+        displaysPanelId: function() { return root.displaysPanelId },
         powerProfile: function() { return root.powerProfile },
         brightness: function() { return root.brightness },
         mediaService: function() { return root.mediaService },

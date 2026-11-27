@@ -527,18 +527,18 @@
       "title": "Display / brightness",
       "kind": "widget",
       "origin": "baseline",
-      "upstream": {"ids": ["omarchy.monitor"], "paths": ["shell/plugins/panels/monitor/manifest.json"], "api": []},
+      "upstream": {"ids": ["omarchy.monitor"], "paths": ["shell/plugins/panels/monitor/manifest.json"], "api": ["omarchy-monitor-state", "omarchy-hyprland-monitor-persist", "omarchy-display-text-size", "Hyprland.monitors"]},
       "depends_on": ["host.widget-facade"],
       "integration": {"current": "hosted", "intended": "pending-review"},
       "placement": {
-        "current": "status island (hosted) + experimental Control Center slider",
+        "current": "status island (hosted) + experimental Control Center slider + editable Displays page with safe watchdog transaction (CC7.2)",
         "proposed": null,
         "approval": "open",
         "rfc": "Q7"
       },
       "compat": {"baseline": "ok", "trunk": "unknown", "evidence": []},
-      "contract_areas": ["ccbright"],
-      "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/adapters/BrightnessAdapter.qml"],
+      "contract_areas": ["ccbright", "ccdisplays"],
+      "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/adapters/BrightnessAdapter.qml", "plugin/adapters/DisplaysAdapter.qml", "plugin/logic/Displays.mjs", "plugin/widgets/ControlCenterDisplaysPage.qml", "plugin/scripts/display-tx.sh"],
       "blockers": [
         {
           "id": "service-less-facade",

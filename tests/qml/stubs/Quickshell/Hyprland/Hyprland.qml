@@ -8,6 +8,7 @@ QtObject {
   property var focusedMonitor: null
   property var monitorMap: ({})
   property var workspaces: ({ values: [] })
+  readonly property QtObject monitors: QtObject { property var values: [] }
   property var dispatched: []
 
   signal rawEvent(var event)
@@ -29,6 +30,7 @@ QtObject {
     focusedMonitor = null
     monitorMap = ({})
     workspaces = ({ values: [] })
+    monitors.values = []
     dispatched = []
   }
 }

@@ -77,7 +77,7 @@ Item {
     out.screenRecording = quickSettings.screenRecording
     out.systemUpdate = quickSettings.systemUpdate
     out.displays = {
-      available: controlCenterDisplaysPanelId !== "",
+      available: displaysAdapter.available || controlCenterDisplaysPanelId !== "",
       activate: function() {
         if (controlCenterDisplaysPanelId !== "") root.summonPanel(controlCenterDisplaysPanelId)
       }
@@ -97,6 +97,10 @@ Item {
     function setMicrophoneEnabled(on) { return root.audioManager.setInputMuted(!on) }
   }
   readonly property QuickSettingsAdapter quickSettings: QuickSettingsAdapter { active: root.settings.controlCenter }
+  readonly property DisplaysAdapter displaysAdapter: DisplaysAdapter {
+    active: root.settings.controlCenter
+    builtInLabel: root.strings.t("controlCenter.displays.builtIn")
+  }
   readonly property string controlCenterAudioPanelId: settings.controlCenter
     ? ControlCenter.audioPanelId(root.hosting.panelIds(false), barWidgetRegistry) : ""
   // Wi-Fi and Bluetooth, read while the Control Center is enabled.

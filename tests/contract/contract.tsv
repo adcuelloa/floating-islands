@@ -310,3 +310,10 @@ ccbright	$QS/Io/quickshell-io.qmltypes	F?	Signal { name: "fileChanged"	the chang
 ccbright	$QS/Io/quickshell-io.qmltypes	F?	Method { name: "reload"	rereads on a notification, an open or a write
 ccbright	$QS/Io/quickshell-io.qmltypes	F?	name: "loadFailed"	an unreadable or vanished device reads as unavailable
 ccbright	$QS/Io/FileView.qml	F?	property bool preload: this.__preload;	a watch-only FileView (preload false) never reads
+
+# --- Control Center displays (adapters/DisplaysAdapter.qml, CC7.1/CC7.2)
+ccdisplays	$OMARCHY/bin/omarchy-monitor-state	F?	hyprctl monitors all -j	read-only native display state helper
+ccdisplays	$OMARCHY/bin/omarchy-hyprland-monitor-persist	F?	omarchy-hyprland-monitor-identity	native physical-identity persistence on confirm
+ccdisplays	$OMARCHY/bin/omarchy-display-text-size	F?	set_base_size	non-transactional global desktop text size helper
+ccdisplays	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	F?	name: "monitors"	reactive Hyprland monitor list
+ccdisplays	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	F?	name: "lastIpcObject"	per-monitor IPC details without polling
