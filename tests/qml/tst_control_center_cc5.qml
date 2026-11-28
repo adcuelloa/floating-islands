@@ -227,7 +227,7 @@ Item {
     }
 
     function test_quickSettingsSecondRowAndSemantics() {
-      compare(view.systemColumns, 4)
+      compare(view.systemColumns, 5)
       var tileGrid = scene.findByObjectName(view, "groupSystem")
       verify(tileGrid !== null)
 

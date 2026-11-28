@@ -185,5 +185,15 @@
   "controlCenter.displays.layoutHint": "ドラッグまたはCtrl+矢印で配置・右クリックまたはRで回転。",
   "controlCenter.displays.rotateHint": "右クリックまたはRで回転。",
   "controlCenter.displays.dismissError": "メッセージを閉じる",
-  "controlCenter.tileTooltip": "%1 · %2"
+  "controlCenter.tileTooltip": "%1 · %2",
+  "controlCenter.remoteSession": "リモートセッション",
+  "controlCenter.passwordlessSudo": "パスワードなし sudo",
+  "controlCenter.unknown": "状態不明",
+  "controlCenter.screenRecording.stop": "録画を停止",
+  "controlCenter.passwordlessSudo.revoke": "パスワードなし sudo を無効化",
+  "controlCenter.passwordlessSudo.active": "有効",
+  "controlCenter.passwordlessSudo.inactive": "オフ · セットアップ › セキュリティ",
+  "controlCenter.remoteSession.none": "アクティブなセッションなし",
+  "controlCenter.remoteSession.active": "セッション中",
+  "controlCenter.remoteSession.peers": "%1 からのセッション"
 }

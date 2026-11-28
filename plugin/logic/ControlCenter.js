@@ -4,6 +4,10 @@
 // only from Omarchy's services, through the narrow first-party proxies a bar is
 // given (shell.firstPartyServiceFor); nothing here keeps a copy of it.
 
+// The Quick Settings grid, five to a row (the owner-approved 5×2 order).
+// "status" tiles inform and act only where a native action exists: Remote
+// Session has none; Passwordless Sudo revokes while granted and never
+// grants (that stays the deliberate Setup › Security route).
 var TILES = [
   { key: "nightlight", service: "omarchy.nightlight", kind: "toggle" },
   { key: "stayAwake", service: "omarchy.idle", kind: "toggle" },
@@ -11,9 +15,59 @@ var TILES = [
   { key: "microphone", service: "", kind: "toggle" },
   { key: "reminder", service: "", kind: "statusAction" },
   { key: "screenRecording", service: "", kind: "statusAction" },
+  { key: "remoteSession", service: "", kind: "status" },
+  { key: "passwordlessSudo", service: "", kind: "status" },
   { key: "displays", service: "", kind: "action" },
   { key: "systemUpdate", service: "", kind: "statusAction" }
 ]
+var QUICK_SETTINGS_COLUMNS = 5
+
+// Whether a tile's state was read from its native authority. A status
+// tile whose read failed or has not happened is "unknown": never shown as
+// confirmed off, and never given an action chosen from a guess.
+function known(proxy) {
+  return !!proxy && proxy.known !== false
+}
+
+// What activating a tile does, from its observed state: "toggle", "open",
+// "start" / "stop" (recording), "show" / "create" (reminders), "update",
+// "revoke" (passwordless sudo, while granted), "refresh" (state unknown: read
+// it again, act on nothing) or "none" (an informative tile).
+function tileAction(key, proxy) {
+  if (!proxy || proxy.available === false) return "none"
+  if (key === "nightlight" || key === "stayAwake" || key === "doNotDisturb" || key === "microphone") return "toggle"
+  if (key === "displays") return "open"
+  if (key === "systemUpdate") return "update"
+  if (key === "remoteSession") return "none"
+  if (!known(proxy)) return key === "passwordlessSudo" ? "none" : "refresh"
+  var on = proxy.enabled === true
+  if (key === "screenRecording") return on ? "stop" : "start"
+  if (key === "reminder") return on ? "show" : "create"
+  if (key === "passwordlessSudo") return on ? "revoke" : "none"
+  return "none"
+}
+
+// What the hosted native omarchy.indicators instances show and report, from
+// their own state (indicatorEntries, indicatorActiveStates): { hosted: { id:
+// true }, active: { id: true } }. Read in a binding, it follows each
+// instance's changes; it starts no probe.
+function nativeIndicatorState(items) {
+  var hosted = {}
+  var active = {}
+  var list = Array.isArray(items) ? items : []
+  for (var i = 0; i < list.length; i++) {
+    var item = list[i]
+    if (!item) continue
+    var entries = Array.isArray(item.indicatorEntries) ? item.indicatorEntries : []
+    for (var j = 0; j < entries.length; j++) {
+      var id = typeof item.entryId === "function" ? item.entryId(entries[j]) : String(entries[j] || "")
+      if (id) hosted[id] = true
+    }
+    var states = item.indicatorActiveStates || {}
+    for (var key in states) if (states[key] === true) active[key] = true
+  }
+  return { hosted: hosted, active: active }
+}
 
 function isOn(key, proxy) {
   if (!proxy) return false
@@ -21,8 +75,9 @@ function isOn(key, proxy) {
   if (key === "stayAwake") return proxy.stayAwake === true
   if (key === "doNotDisturb") return proxy.doNotDisturb === true
   if (key === "microphone") return proxy.available === true && proxy.enabled === true
-  if (key === "reminder" || key === "screenRecording" || key === "systemUpdate") {
-    return proxy.available === true && proxy.enabled === true
+  if (key === "reminder" || key === "screenRecording" || key === "systemUpdate"
+      || key === "remoteSession" || key === "passwordlessSudo") {
+    return proxy.available === true && known(proxy) && proxy.enabled === true
   }
   return false
 }
@@ -42,8 +97,9 @@ function request(key, proxy, on) {
 
 // What a tile shows: "unavailable", "pending" (asked, not yet reported),
 // "failed" (asked, the service did not change), "on" or "off".
-function status(available, on, pending, failed) {
+function status(available, on, pending, failed, unknown) {
   if (!available) return "unavailable"
+  if (unknown && !pending && !failed) return "unknown"
   if (pending) return "pending"
   if (failed) return "failed"
   return on ? "on" : "off"

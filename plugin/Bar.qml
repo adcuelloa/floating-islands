@@ -87,6 +87,8 @@ Item {
     out.microphone = microphoneProxy
     out.reminder = quickSettings.reminder
     out.screenRecording = quickSettings.screenRecording
+    out.remoteSession = remoteSessionProxy
+    out.passwordlessSudo = quickSettings.passwordlessSudo
     out.systemUpdate = quickSettings.systemUpdate
     out.displays = {
       available: displaysAdapter.available || controlCenterDisplaysPanelId !== "",
@@ -108,7 +110,24 @@ Item {
     readonly property bool enabled: root.audioManager.inputAvailable && !root.audioManager.inputMuted
     function setMicrophoneEnabled(on) { return root.audioManager.setInputMuted(!on) }
   }
-  readonly property QuickSettingsAdapter quickSettings: QuickSettingsAdapter { active: root.settings.controlCenter }
+  readonly property QuickSettingsAdapter quickSettings: QuickSettingsAdapter {
+    active: root.settings.controlCenter
+    nativeIndicators: root.nativeIndicatorState
+  }
+  // What the hosted native omarchy.indicators instances (every output) show
+  // and report: { hosted: { id: true }, active: { id: true } }. Their own
+  // probes, which Omarchy's helpers refresh on every change, are the state;
+  // nothing here probes again.
+  readonly property var nativeIndicatorState: ControlCenter.nativeIndicatorState(root.hosting.itemsFor("omarchy.indicators"))
+  // Omarchy's remote-session service, as the native indicator reads it: its
+  // state and peers. It offers no disconnect, so neither does the tile.
+  readonly property var remoteSessionService: settings.controlCenter && shell && typeof shell.firstPartyServiceFor === "function"
+    ? shell.firstPartyServiceFor("omarchy.remote-session") : null
+  readonly property QtObject remoteSessionProxy: QtObject {
+    readonly property bool available: !!root.remoteSessionService
+    readonly property bool enabled: available && root.remoteSessionService.active === true
+    readonly property var peers: available && Array.isArray(root.remoteSessionService.peers) ? root.remoteSessionService.peers : []
+  }
   readonly property DisplaysAdapter displaysAdapter: DisplaysAdapter {
     active: root.settings.controlCenter
     builtInLabel: root.strings.t("controlCenter.displays.builtIn")

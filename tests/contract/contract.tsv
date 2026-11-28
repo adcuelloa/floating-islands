@@ -124,6 +124,14 @@ indicators	$OMARCHY/shell/plugins/panels/audio/manifest.json	F?	"category": "Aud
 indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	F?	"setup.security.passwordless-sudo": {"icon":"󰟵","label":"Passwordless Sudo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless"}	with the Control Center, the native menu is the graphical grant route while no indicator is active
 indicators	$OMARCHY/shell/plugins/bar/indicators/ScreenRecording.qml	F?	activeText: "󰻂"	the Control Center Screen Recording tile draws the same native glyph (Icons.screenRecord)
 indicators	$OMARCHY/shell/plugins/bar/indicators/Reminder.qml	F?	activeText: "󰢌"	the Control Center Reminder tile draws the same native glyph (Icons.reminder)
+indicators	$OMARCHY/shell/plugins/bar/indicators/RemoteSession.qml	F?	activeText: "󰢹"	the Control Center Remote Session tile draws the same native glyph (Icons.remoteSession)
+indicators	$OMARCHY/shell/plugins/bar/indicators/PasswordlessSudo.qml	F?	activeText: "󰟵"	the Control Center Passwordless Sudo tile draws the same native glyph (Icons.passwordlessSudo)
+indicators	$OMARCHY/shell/plugins/bar/indicators/PasswordlessSudo.qml	F	command: ["omarchy-sudo-passwordless", "--disable"]	the Passwordless Sudo tile revokes with the native indicator's own command
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	property var indicatorActiveStates: ({})	the Control Center follows the hosted native indicators' state (ControlCenter.nativeIndicatorState)
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	readonly property var indicatorEntries:	the Control Center knows which indicators a native instance shows
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	function entryId(entry)	the Control Center names a native instance's indicators
+indicators	$OMARCHY/bin/omarchy-capture-screenrecording	F	omarchy-shell -q omarchy.indicators refresh	the recorder announces start and stop, so the tile follows without a probe
+indicators	$OMARCHY/bin/omarchy-sudo-passwordless	F	omarchy-shell -q omarchy.indicators refresh	the sudo helper announces grant, revoke and expiry, so the tile follows without a probe
 indicators	$OMARCHY/shell/Ui/WidgetButton.qml	F?	property string fontFamily: bar ? bar.fontFamily : Style.font.family	native glyphs in the Control Center use the shell font the native buttons use
 
 # --- media (Milestone 2: the native media island reads Omarchy's media service)

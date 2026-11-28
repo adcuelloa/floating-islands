@@ -689,19 +689,19 @@
       "upstream": {
         "ids": ["omarchy.indicators"],
         "paths": ["shell/plugins/bar/widgets/Indicators.manifest.json", "shell/plugins/bar/widgets/Indicators.qml", "shell/Ui/BarWidget.qml"],
-        "api": ["fixedEdge", "moduleWidgets", "alwaysShow", "items", "defaultIndicatorEntries", "firstPartyServiceFor"]
+        "api": ["fixedEdge", "moduleWidgets", "alwaysShow", "items", "defaultIndicatorEntries", "firstPartyServiceFor", "indicatorEntries", "indicatorActiveStates", "entryId"]
       },
       "depends_on": ["omarchy.idle", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"],
       "integration": {"current": "hosted", "intended": "pending-review"},
       "placement": {
-        "current": "Configured native instances hosted in the status island; with the Control Center, one native instance per indicator (default inventory without Night Light, Do Not Disturb and Stay Awake), each its own button leading the island, shown only while active",
+        "current": "Configured native instances hosted in the status island; with the Control Center, one native instance per indicator (default inventory without Night Light, Do Not Disturb and Stay Awake), each its own button leading the island (next to the anchored edge only where an active warning would not fit), shown only while active. The Control Center's Screen Recording and Passwordless Sudo tiles follow these instances' own state",
         "proposed": null,
         "approval": "open",
         "rfc": "Q4"
       },
       "compat": {"baseline": "ok", "trunk": "unknown", "evidence": ["Indicator contract rows pass against Omarchy 4.5.0-3 and the tested 4.6.0rc1-2 package"]},
       "contract_areas": ["indicators"],
-      "fi_files": ["plugin/logic/Settings.js", "plugin/core/WidgetHosting.qml", "plugin/widgets/HostedIsland.qml"],
+      "fi_files": ["plugin/logic/Settings.js", "plugin/core/WidgetHosting.qml", "plugin/widgets/HostedIsland.qml", "plugin/logic/ControlCenter.js", "plugin/adapters/QuickSettingsAdapter.qml", "plugin/Bar.qml"],
       "blockers": [],
       "issue": null,
       "reviewed": "ac2690cd7be4f47e4a255f5e2e78d904d436b068"
@@ -785,10 +785,10 @@
       },
       "depends_on": [],
       "integration": {"current": "not-applicable", "intended": "pending-review"},
-      "placement": {"current": null, "proposed": null, "approval": "open", "rfc": "Q4"},
+      "placement": {"current": "Read by the native Remote Session indicator and by the Control Center's informative Remote Session tile (state and peers; no disconnect action)", "proposed": null, "approval": "open", "rfc": "Q4"},
       "compat": {"baseline": "ok", "trunk": "unknown", "evidence": []},
-      "contract_areas": [],
-      "fi_files": [],
+      "contract_areas": ["indicators"],
+      "fi_files": ["plugin/Bar.qml", "plugin/widgets/ControlCenterTile.qml"],
       "blockers": [],
       "issue": null,
       "reviewed": "ac2690cd7be4f47e4a255f5e2e78d904d436b068"

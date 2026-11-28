@@ -5,7 +5,9 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons as Commons
 import NativeIndicators as Native
+import "../../../plugin/adapters"
 import "../../../plugin/core"
+import "../../../plugin/logic/ControlCenter.js" as ControlCenter
 import "../../../plugin/theme"
 import "../../../plugin/widgets"
 
@@ -226,6 +228,55 @@ Item {
     }
   }
 
+  // The Control Center's Quick Settings state, fed as Bar.qml feeds it: the
+  // hosted native instances' own state, no probe of its own between reads.
+  QuickSettingsAdapter {
+    id: quick
+    active: true
+    nativeIndicators: ControlCenter.nativeIndicatorState(hosting.itemsFor("omarchy.indicators"))
+  }
+
+  QtObject {
+    id: remoteProxy
+    readonly property bool available: true
+    readonly property bool enabled: remote.active
+    // Peers for the tile only: the stub I18n has no peer string for the
+    // native tooltip.
+    property var peers: []
+  }
+
+  Rectangle {
+    id: ccPreview
+    y: 76
+    width: 650
+    height: 92
+    color: testTheme.background
+
+    Text {
+      x: 14
+      y: 6
+      text: "Control Center tiles · synthetic states"
+      color: testTheme.muted
+      font.pixelSize: 11
+    }
+
+    Row {
+      x: 14
+      y: 26
+      spacing: 18
+
+      ControlCenterTile { id: recordingTile; theme: testTheme; strings: strings; key: "screenRecording"; kind: "statusAction"; proxy: quick.screenRecording }
+      ControlCenterTile { id: remoteTile; theme: testTheme; strings: strings; key: "remoteSession"; kind: "status"; proxy: remoteProxy }
+      ControlCenterTile { id: sudoTile; theme: testTheme; strings: strings; key: "passwordlessSudo"; kind: "status"; proxy: quick.passwordlessSudo }
+    }
+  }
+
+  Item {
+    id: consistencyShot
+    width: 650
+    height: 168
+  }
+
   TestCase {
     id: test
     name: "ProductionBarLayout"
@@ -389,10 +440,11 @@ Item {
       }
     }
 
-    function save(name) {
+    function save(name, what) {
       if (Native.FixtureConfig.evidence === "") return
       const capture = { finished: false, saved: false }
-      verify(output.grabToImage(function(result) {
+      const item = what || output
+      verify(item.grabToImage(function(result) {
         capture.saved = result.saveToFile(Native.FixtureConfig.evidence + "/" + name + ".png")
         capture.finished = true
       }), name)
@@ -576,6 +628,112 @@ Item {
       wait(50)
       compare(actions(), [], "a retired warning ran its action")
       compare(scene.utilityClicks, 0)
+    }
+
+    function statusProbes() {
+      return ProcessTrap.commands.filter(function(c) { return c[0] === "omarchy-capture-screenrecording" && c[1] === "--status" }).length
+    }
+
+    // Recording started and stopped through the bar, the Control Center and
+    // another Omarchy route: the bar's native warning and the Control
+    // Center tile agree, the tile offers the action that matches (Stop while
+    // recording), and following the native state costs no probe.
+    // The Control Center's own reads (Process.testExit: exited, then not
+    // running, as Quickshell reports a finished process). Called while no
+    // native probe is pending.
+    function answerQuick(code) {
+      for (const p of ProcessTrap.log) if (p.running) p.testExit(p.command[0] === "omarchy-capture-screenrecording" ? code : 1)
+      wait(0)
+    }
+
+    function test_barAndControlCenterAgree() {
+      // The opening read.
+      quick.refresh()
+      answerQuick(1)
+      tryCompare(recordingTile, "action", "start")
+      compare(recordingTile.status, "off")
+      save("cc862-cc-01-recording-inactive-synthetic", ccPreview)
+
+      // Started elsewhere (the native menu): the recorder broadcasts, the
+      // native indicators re-probe. The tile follows with no probe of its own.
+      quick.active = false
+      ProcessTrap.clear()
+      dyn("ScreenRecording").broadcast("refresh")
+      settle(false, false)
+      const nativeOnly = statusProbes()
+      verify(nativeOnly > 0)
+      quick.active = true
+      quick.refresh()
+      answerQuick(1)
+      ProcessTrap.clear()
+      activate(true, false, false)
+      tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
+      tryCompare(recordingTile, "action", "stop")
+      compare(statusProbes(), 2 * nativeOnly, "the two native probe rounds only")
+      compare(recordingTile.Accessible.name, "controlCenter.screenRecording.stop %1 %2")
+      verify(recordingTile.lit)
+      wait(50)
+      save("cc862-cc-02-recording-active-synthetic", ccPreview)
+      save("cc862-cc-03-bar-recording-synthetic", output)
+
+      // Stopped from the Control Center: a fresh read, then the native stop.
+      ProcessTrap.clear()
+      Commons.Util.ran = []
+      mouseClick(recordingTile)
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]])
+      answerQuick(0)
+      compare(ProcessTrap.commands[1], ["omarchy-capture-screenrecording", "--stop-recording"])
+      answerQuick(0)
+      // The tile reads the recorder again; the recorder broadcasts.
+      tryVerify(function() { return ProcessTrap.commands.length === 3 })
+      compare(ProcessTrap.commands[2], ["omarchy-capture-screenrecording", "--status"])
+      answerQuick(1)
+      dyn("ScreenRecording").broadcast("refresh")
+      settle(false, false)
+      tryCompare(dyn("ScreenRecording"), "implicitWidth", 0)
+      tryCompare(recordingTile, "action", "start")
+      compare(Commons.Util.ran, [], "the stop went through the tile's own native command")
+
+      // Stopped from the bar: the native button's own action, then the
+      // broadcast; the tile follows.
+      activate(true, false, false)
+      tryCompare(recordingTile, "action", "stop")
+      wait(50)
+      const button = activeButton(dyn("ScreenRecording"), "ScreenRecording")
+      const at = button.mapToItem(output, button.width / 2, button.height / 2)
+      mouseClick(output, at.x, at.y)
+      tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"])
+      dyn("ScreenRecording").broadcast("refresh")
+      settle(false, false)
+      tryCompare(recordingTile, "action", "start")
+      tryCompare(dyn("ScreenRecording"), "implicitWidth", 0)
+    }
+
+    // Remote session and passwordless sudo: the tiles and the bar warnings
+    // show the same native state.
+    function test_securityTilesFollowTheBar() {
+      compare(sudoTile.status, "off")
+      compare(sudoTile.action, "none", "never a quick grant")
+      remoteProxy.peers = ["peer-a"]
+      activate(false, true, true)
+      for (const id of ["PasswordlessSudo", "RemoteSession"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      tryCompare(sudoTile, "status", "on")
+      compare(sudoTile.action, "revoke")
+      verify(sudoTile.warning && remoteTile.warning)
+      wait(50)
+      save("cc862-cc-04-security-active-synthetic", ccPreview)
+      save("cc862-cc-05-bar-security-synthetic", output)
+      ProcessTrap.clear()
+      mouseClick(sudoTile)
+      compare(ProcessTrap.commands, [["omarchy-sudo-passwordless", "--disable"]])
+      const revoke = ProcessTrap.lastOf("omarchy-sudo-passwordless")
+      revoke.running = false
+      revoke.exited(0, 0)
+      dyn("PasswordlessSudo").broadcast("refresh")
+      settle(false, false)
+      tryCompare(sudoTile, "status", "off")
+      remote.active = false
+      remoteProxy.peers = []
     }
 
     // Native drag semantics are kept: a press dragged off its (unmoved)

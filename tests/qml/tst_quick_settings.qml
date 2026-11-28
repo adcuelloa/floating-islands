@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Quickshell
 import Quickshell.Io
 import qs.Commons as Commons
 import "../../plugin/adapters"
@@ -17,7 +18,7 @@ Item {
 
   QtObject {
     id: testStrings
-    function t(key) { return key }
+    function t(key) { return key === "controlCenter.remoteSession.peers" ? key + " %1" : key }
   }
 
   QuickSettingsAdapter {
@@ -68,118 +69,272 @@ Item {
     }
   }
 
+  QtObject {
+    id: remote
+    property bool available: true
+    property bool enabled: false
+    property var peers: []
+  }
+
+  ControlCenterTile {
+    id: remoteTile
+    x: 200
+    theme: testTheme
+    strings: testStrings
+    key: "remoteSession"
+    kind: "status"
+    proxy: remote
+  }
+
+  ControlCenterTile {
+    id: sudoTile
+    y: 100
+    theme: testTheme
+    strings: testStrings
+    key: "passwordlessSudo"
+    kind: "status"
+    proxy: adapter.passwordlessSudo
+  }
+
+  // Authoritative status, the action the tile offers, and its native route.
+  // Synthetic states only: every command is trapped (ProcessTrap).
   TestCase {
     name: "QuickSettingsRecording"
     when: windowShown
 
+    function glyphOf(t) {
+      for (const c of [t].concat(t.children)) {
+        const found = find(c, "strokeIconGlyph")
+        if (found) return found
+      }
+      return null
+    }
+    function find(item, name) {
+      if (item.objectName === name) return item
+      for (const c of item.children) { const found = find(c, name); if (found) return found }
+      return null
+    }
+    function commands(program) { return ProcessTrap.commands.filter(function(c) { return c[0] === program }) }
+
     function init() {
+      // Finish whatever an earlier test left running, so each starts clean.
+      for (const p of ProcessTrap.log) if (p.running) p.testExit(1)
+      wait(0)
       ProcessTrap.clear()
+      Quickshell.detached = []
       adapter.active = false
       adapter.statusRecording = false
       adapter.recordingAvailable = true
       adapter.recordingError = false
+      adapter.nativeIndicators = ({ hosted: ({}), active: ({}) })
       adapter.active = true
       wait(0)
     }
 
-    function test_activeStatusTriggersStopAndReleasesBusy() {
-      verify(adapter.screenRecording.activate())
-      verify(adapter.screenRecording.busy)
-      compare(tile.status, "pending")
-      compare(tile.statusText, "controlCenter.pending")
-      // Repeated activation while busy is refused without spawning another process.
-      verify(!adapter.screenRecording.activate())
+    // The tile's status is read once: answer it.
+    function read(code) {
+      adapter.refresh()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(code)
+      // The reminder and update reads the refresh also started.
+      for (const p of ProcessTrap.log) if (p.running) p.testExit(1)
+      wait(0)
+      ProcessTrap.clear()
+    }
+
+    function test_unknownIsNeitherOffNorAnAction() {
+      compare(tile.status, "unknown")
+      compare(tile.statusText, "controlCenter.unknown")
+      compare(tile.action, "refresh")
+      verify(!tile.lit)
+      compare(glyphOf(tile).text.codePointAt(0), 0xf0ec2, "the recording glyph")
+      tile.activate()
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]], "unknown: read again, start or stop nothing")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
       compare(ProcessTrap.commands.length, 1)
-      compare(ProcessTrap.commands[0], ["omarchy-capture-screenrecording", "--status"])
-
-      var statusProc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
-      verify(statusProc !== null)
-      statusProc.testExit(0)
-      wait(0)
-
-      compare(ProcessTrap.commands.length, 2)
-      compare(ProcessTrap.commands[1], ["omarchy-capture-screenrecording", "--stop-recording"])
-      verify(adapter.screenRecording.busy)
-      verify(adapter.screenRecording.enabled)
-
-      var stopProc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
-      stopProc.testExit(0)
-      wait(0)
-
-      verify(!adapter.screenRecording.busy)
-      verify(!adapter.screenRecording.enabled)
-      verify(!adapter.screenRecording.error)
       compare(tile.status, "off")
+      compare(tile.action, "start")
     }
 
-    function test_inactiveStatusOpensNativeMenuAndReleasesBusy() {
+    function test_activeShowsStopAndStops() {
+      read(0)
+      compare(tile.status, "on")
+      compare(tile.action, "stop")
+      verify(tile.lit, "the active tile presentation")
+      compare(tile.Accessible.name, "controlCenter.screenRecording.stop")
+      compare(tile.tooltipText, "controlCenter.screenRecording.stop · controlCenter.screenRecording.active")
+      verify(glyphOf(tile) === null || !glyphOf(tile).visible, "the stop symbol replaces the recording glyph")
+      verify(find(tile, "tileIcon").icon.fill !== undefined, "a filled stop square")
+
       verify(adapter.screenRecording.activate())
-      verify(adapter.screenRecording.busy)
-
-      var statusProc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
-      statusProc.testExit(1)
+      compare(tile.status, "pending")
+      verify(!adapter.screenRecording.activate(), "no second process while busy")
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]])
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
       wait(0)
+      compare(ProcessTrap.commands[1], ["omarchy-capture-screenrecording", "--stop-recording"])
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(10)
+      // The stop's exit code is not the recorder's state: it is read again.
+      compare(ProcessTrap.commands[2], ["omarchy-capture-screenrecording", "--status"])
+      compare(tile.action, "stop", "still the observed state until the read answers")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(tile.status, "off")
+      compare(tile.action, "start")
+      compare(glyphOf(tile).text.codePointAt(0), 0xf0ec2, "the recording glyph is back")
+      compare(tile.Accessible.name, "controlCenter.screenRecording")
+    }
 
-      compare(ProcessTrap.commands.length, 2)
+    function test_inactiveOpensTheNativeStartRoute() {
+      read(1)
+      compare(tile.action, "start")
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
       compare(ProcessTrap.commands[1], ["omarchy-menu", "toggle", "trigger.capture.screenrecord"])
-      verify(adapter.screenRecording.busy)
-      verify(!adapter.screenRecording.enabled)
-
-      var menuProc = ProcessTrap.lastOf("omarchy-menu")
-      verify(menuProc !== null)
-      menuProc.testExit(0)
+      ProcessTrap.lastOf("omarchy-menu").testExit(0)
       wait(0)
-
       verify(!adapter.screenRecording.busy)
       verify(!adapter.screenRecording.error)
     }
 
-    function test_unexpectedStatusFailureSetsErrorAndNeverStopsOrOpensMenu() {
+    // Stopped elsewhere between showing Stop and the click: the fresh read
+    // shows it, and neither stop nor the start menu runs.
+    function test_changedElsewhereActsOnNothing() {
+      read(0)
       verify(adapter.screenRecording.activate())
-      var statusProc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
-      statusProc.testExit(2)
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
       wait(0)
-
-      compare(ProcessTrap.commands.length, 1)
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]])
+      compare(tile.status, "off")
       verify(!adapter.screenRecording.busy)
+    }
+
+    function test_unexpectedStatusFailureIsUnknownAndActsOnNothing() {
+      read(1)
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(2)
+      wait(0)
+      compare(ProcessTrap.commands.length, 1)
       verify(adapter.screenRecording.error)
       compare(tile.status, "failed")
-      compare(tile.statusText, "controlCenter.failed")
+      compare(adapter.screenRecording.known, false)
+      verify(!tile.on, "a failed read is not shown as recording or idle")
     }
 
-    function test_failToStartMarksUnavailableAndReleasesBusy() {
+    function test_failToStartMarksUnavailable() {
+      read(1)
       verify(adapter.screenRecording.activate())
-      var statusProc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
-      statusProc.testFailToStart()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testFailToStart()
       wait(0)
-
       compare(ProcessTrap.commands.length, 1)
       verify(!adapter.screenRecording.busy)
-      verify(adapter.screenRecording.error)
       verify(!adapter.screenRecording.available)
       compare(tile.status, "unavailable")
+      compare(tile.action, "none")
     }
 
-    function test_refreshUpgradesToActionOnClickWithoutOverlappingStatus() {
+    // A click while the opening read runs waits for it and acts on nothing.
+    function test_clickDuringFirstReadOnlyReads() {
       adapter.refresh()
-      compare(ProcessTrap.commands.length, 3) // reminder, recording --status, update
-      verify(adapter.screenRecording.activate())
-      // Still only one --status process spawned.
-      var statusCount = 0
-      for (var i = 0; i < ProcessTrap.commands.length; i++) {
-        if (ProcessTrap.commands[i][0] === "omarchy-capture-screenrecording") statusCount++
-      }
-      compare(statusCount, 1)
-
-      var statusProc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
-      statusProc.testExit(0)
+      tile.activate()
+      compare(commands("omarchy-capture-screenrecording").length, 1)
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
       wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 1)
+      compare(tile.action, "stop")
+    }
 
-      var stopProc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
-      compare(stopProc.command, ["omarchy-capture-screenrecording", "--stop-recording"])
-      stopProc.testExit(0)
+    // Started or stopped through the bar or any Omarchy route: the native
+    // helpers broadcast, the hosted native indicator re-probes, and the
+    // tile follows without a probe of its own.
+    function test_followsTheNativeIndicators() {
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
       wait(0)
-      verify(!adapter.screenRecording.busy)
+      compare(tile.status, "unknown", "a hosted indicator's first value proves nothing")
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({ ScreenRecording: true }) })
+      wait(0)
+      compare(tile.action, "stop")
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
+      wait(0)
+      compare(tile.action, "start")
+      compare(ProcessTrap.commands, [], "no probe of its own")
+    }
+
+    // The inherited Reminder limitation: a failed read is not an empty queue.
+    function test_reminderFailedReadIsUnknown() {
+      adapter.refresh()
+      const proc = ProcessTrap.lastOf("omarchy-reminder")
+      proc.testExit(1)
+      wait(0)
+      compare(reminderTile.status, "unknown")
+      compare(reminderTile.statusText, "controlCenter.unknown")
+      compare(reminderTile.action, "refresh")
+      ProcessTrap.clear()
+      reminderTile.activate()
+      compare(ProcessTrap.commands, [["omarchy-reminder", "show", "--json"]], "read again; nothing opened")
+      compare(Quickshell.detached.length, 0)
+    }
+
+    function test_remoteSessionInformsAndNeverActs() {
+      remote.available = false
+      compare(remoteTile.status, "unavailable")
+      remote.available = true
+      remote.enabled = false
+      compare(remoteTile.status, "off")
+      compare(remoteTile.statusText, "controlCenter.remoteSession.none")
+      compare(remoteTile.action, "none")
+      compare(remoteTile.Accessible.role, Accessible.StaticText)
+      remote.enabled = true
+      remote.peers = ["peer-a"]
+      compare(remoteTile.status, "on")
+      verify(remoteTile.warning && !remoteTile.lit, "the warning presentation")
+      compare(remoteTile.statusText, "controlCenter.remoteSession.peers peer-a")
+      compare(glyphOf(remoteTile).text.codePointAt(0), 0xf08b9, "the native remote-session glyph")
+      verify(Qt.colorEqual(glyphOf(remoteTile).color, testTheme.dangerText))
+      mouseClick(remoteTile)
+      compare(ProcessTrap.commands, [], "no invented disconnect")
+      remote.enabled = false
+      remote.peers = []
+    }
+
+    function test_passwordlessSudoRevokesOnlyAndNeverGrants() {
+      compare(sudoTile.status, "unknown", "not hosted: no native state")
+      compare(sudoTile.action, "none")
+      adapter.nativeIndicators = ({ hosted: ({ PasswordlessSudo: true }), active: ({}) })
+      compare(sudoTile.status, "off")
+      compare(sudoTile.action, "none", "no quick grant")
+      compare(sudoTile.statusText, "controlCenter.passwordlessSudo.inactive")
+      mouseClick(sudoTile)
+      compare(ProcessTrap.commands, [])
+      compare(Quickshell.detached.length, 0)
+
+      adapter.nativeIndicators = ({ hosted: ({ PasswordlessSudo: true }), active: ({ PasswordlessSudo: true }) })
+      compare(sudoTile.status, "on")
+      verify(sudoTile.warning)
+      compare(sudoTile.action, "revoke")
+      compare(sudoTile.Accessible.name, "controlCenter.passwordlessSudo.revoke")
+      compare(glyphOf(sudoTile).text.codePointAt(0), 0xf07f5, "the native sudo glyph")
+      mouseClick(sudoTile)
+      compare(ProcessTrap.commands, [["omarchy-sudo-passwordless", "--disable"]], "the native revoke command")
+      compare(sudoTile.status, "pending")
+      mouseClick(sudoTile)
+      compare(ProcessTrap.commands.length, 1, "serialized")
+      ProcessTrap.lastOf("omarchy-sudo-passwordless").testExit(0)
+      wait(0)
+      compare(sudoTile.status, "pending", "the exit code is not the state: wait for the native indicators")
+      adapter.nativeIndicators = ({ hosted: ({ PasswordlessSudo: true }), active: ({}) })
+      compare(sudoTile.status, "off")
+
+      // A failed revoke is shown as failed, still granted.
+      adapter.nativeIndicators = ({ hosted: ({ PasswordlessSudo: true }), active: ({ PasswordlessSudo: true }) })
+      mouseClick(sudoTile)
+      ProcessTrap.lastOf("omarchy-sudo-passwordless").testExit(1)
+      wait(0)
+      compare(sudoTile.status, "failed")
+      verify(sudoTile.on)
+      adapter.nativeIndicators = ({ hosted: ({}), active: ({}) })
     }
   }
 }

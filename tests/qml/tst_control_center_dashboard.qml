@@ -267,7 +267,7 @@ Item {
       compare(g.card, 384)
       compare(g.content, 352)
       compare(view.connectivityColumns, 2)
-      compare(view.systemColumns, 4)
+      compare(view.systemColumns, 5)
       compare(g.height, g.implicit, "the whole dashboard fits: no scrolling")
       verify(!find(view, "scrollIndicator").visible)
       checkHorizontal("1536")
@@ -276,12 +276,55 @@ Item {
       console.log("measured 1536x864: card", g.card, "content", g.content, "x", g.implicit)
     }
 
+    // The owner-approved 5×2 Quick Settings: this order, five to a row,
+    // spread evenly over the dashboard's width, at 1.0 and 1.25 scale.
+    function checkQuickSettingsGrid(label) {
+      var order = [["nightlight", "stayAwake", "doNotDisturb", "microphone", "reminder"],
+        ["screenRecording", "remoteSession", "passwordlessSudo", "displays", "systemUpdate"]]
+      var container = find(view, "groupSystem")
+      var lefts = []
+      for (var r = 0; r < 2; r++) {
+        var y = null
+        for (var c = 0; c < 5; c++) {
+          var t = tile(order[r][c])
+          verify(t !== null, label + ": " + order[r][c])
+          var p = t.mapToItem(view, 0, 0)
+          if (y === null) y = p.y
+          fuzzyCompare(p.y, y, 0.5, label + ": " + order[r][c] + " in row " + r)
+          if (r === 0) lefts.push(p.x)
+          else fuzzyCompare(p.x, lefts[c], 0.5, label + ": column " + c + " aligned")
+          if (c > 0 && r === 0) verify(p.x > lefts[c - 1], label + ": left to right")
+        }
+      }
+      var step = lefts[1] - lefts[0]
+      for (var k = 2; k < 5; k++) fuzzyCompare(lefts[k] - lefts[k - 1], step, 1, label + ": even columns")
+      var first = tile("nightlight"), last = tile("reminder")
+      // The Quick Settings area: the grid's own container inside the card.
+      container = first.parent.parent
+      var spanLeft = first.mapToItem(container, 0, 0).x
+      var spanRight = last.mapToItem(container, last.width, 0).x
+      verify(spanLeft >= -0.5 && spanRight <= container.width + 0.5, label + ": inside the dashboard")
+      verify(spanRight - spanLeft >= container.width - 4, label + ": spread over its width (" + spanLeft + ".." + spanRight + " of " + container.width + ")")
+    }
+
+    function test_quickSettingsFiveByTwo() {
+      fit(1536, 864)
+      checkQuickSettingsGrid("1536 @1")
+      fit(1280, 720)
+      checkQuickSettingsGrid("1280 @1")
+      Style.spacing.scale = 1.25
+      wait(0)
+      fit(1536, 864)
+      checkQuickSettingsGrid("1536 @1.25")
+      Style.spacing.scale = 1
+    }
+
     function test_1280x720() {
       var g = fit(1280, 720)
       compare(g.card, 340)
       compare(g.content, 308)
       compare(view.connectivityColumns, 2)
-      compare(view.systemColumns, 4)
+      compare(view.systemColumns, 5)
       compare(g.height, g.implicit)
       checkHorizontal("1280")
       checkLabels("1280")

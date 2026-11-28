@@ -22,8 +22,10 @@ function proxy(state = {}) {
 test("each tile reads its own service's state", () => {
   assert.deepEqual(plain(CC.TILES).map((t) => [t.key, t.service]), [
     ["nightlight", "omarchy.nightlight"], ["stayAwake", "omarchy.idle"], ["doNotDisturb", "omarchy.notifications"],
-    ["microphone", ""], ["reminder", ""], ["screenRecording", ""], ["displays", ""], ["systemUpdate", ""]
+    ["microphone", ""], ["reminder", ""],
+    ["screenRecording", ""], ["remoteSession", ""], ["passwordlessSudo", ""], ["displays", ""], ["systemUpdate", ""]
   ]);
+  assert.equal(CC.QUICK_SETTINGS_COLUMNS, 5);
   assert.equal(CC.isOn("nightlight", proxy({ enabled: true })), true);
   assert.equal(CC.isOn("stayAwake", proxy({ stayAwake: true })), true);
   assert.equal(CC.isOn("doNotDisturb", proxy({ doNotDisturb: true })), true);
@@ -35,6 +37,43 @@ test("each tile reads its own service's state", () => {
   assert.equal(CC.isOn("systemUpdate", { available: true, enabled: true }), true);
   assert.equal(CC.isOn("nightlight", proxy({ stayAwake: true })), false, "another service's field does not count");
   assert.equal(CC.isOn("nightlight", null), false);
+  // Unknown is never on.
+  assert.equal(CC.isOn("screenRecording", { available: true, known: false, enabled: true }), false);
+  assert.equal(CC.isOn("passwordlessSudo", { available: true, enabled: true }), true);
+  assert.equal(CC.isOn("remoteSession", { available: true, enabled: true }), true);
+});
+
+test("nativeIndicatorState reads what the hosted native instances show", () => {
+  const instance = (ids, active) => ({
+    indicatorEntries: ids, indicatorActiveStates: active,
+    entryId: (/** @type {any} */ e) => typeof e === "string" ? e : e.id
+  });
+  const state = CC.nativeIndicatorState([
+    instance(["ScreenRecording"], { ScreenRecording: true }),
+    instance([{ id: "PasswordlessSudo" }], {}),
+    null
+  ]);
+  assert.deepEqual(plain(state), { hosted: { ScreenRecording: true, PasswordlessSudo: true }, active: { ScreenRecording: true } });
+  assert.deepEqual(plain(CC.nativeIndicatorState(null)), { hosted: {}, active: {} });
+});
+
+test("a tile's action follows its observed state and never guesses", () => {
+  const rec = (enabled, known) => ({ available: true, enabled, known });
+  assert.equal(CC.tileAction("screenRecording", rec(false, true)), "start");
+  assert.equal(CC.tileAction("screenRecording", rec(true, true)), "stop");
+  assert.equal(CC.tileAction("screenRecording", rec(true, false)), "refresh", "unknown: read again, start or stop nothing");
+  assert.equal(CC.tileAction("screenRecording", { available: false }), "none");
+  assert.equal(CC.tileAction("reminder", rec(true, true)), "show");
+  assert.equal(CC.tileAction("reminder", rec(false, true)), "create");
+  assert.equal(CC.tileAction("reminder", rec(false, false)), "refresh", "a failed read is not an empty queue");
+  assert.equal(CC.tileAction("remoteSession", rec(true, true)), "none", "no native disconnect");
+  assert.equal(CC.tileAction("passwordlessSudo", rec(true, true)), "revoke");
+  assert.equal(CC.tileAction("passwordlessSudo", rec(false, true)), "none", "never a quick grant");
+  assert.equal(CC.tileAction("passwordlessSudo", rec(true, false)), "none");
+  assert.equal(CC.tileAction("nightlight", { available: true }), "toggle");
+  assert.equal(CC.tileAction("displays", { available: true }), "open");
+  assert.equal(CC.status(true, false, false, false, true), "unknown");
+  assert.equal(CC.status(true, false, true, false, true), "pending");
 });
 
 test("bluetooth device lists filter anonymous beacons and group connected/known/discovered", () => {

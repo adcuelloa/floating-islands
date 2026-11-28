@@ -185,5 +185,15 @@
   "controlCenter.displays.layoutHint": "Arrastra o pulsa Ctrl+Flechas para organizar · Clic derecho o R para rotar.",
   "controlCenter.displays.rotateHint": "Clic derecho o pulsa R para rotar.",
   "controlCenter.displays.dismissError": "Descartar mensaje",
-  "controlCenter.tileTooltip": "%1 · %2"
+  "controlCenter.tileTooltip": "%1 · %2",
+  "controlCenter.remoteSession": "Sesión remota",
+  "controlCenter.passwordlessSudo": "Sudo sin contraseña",
+  "controlCenter.unknown": "Estado desconocido",
+  "controlCenter.screenRecording.stop": "Detener grabación",
+  "controlCenter.passwordlessSudo.revoke": "Desactivar sudo sin contraseña",
+  "controlCenter.passwordlessSudo.active": "Activo",
+  "controlCenter.passwordlessSudo.inactive": "Desactivado · Configuración › Seguridad",
+  "controlCenter.remoteSession.none": "Ninguna sesión activa",
+  "controlCenter.remoteSession.active": "Sesión activa",
+  "controlCenter.remoteSession.peers": "Sesión desde %1"
 }

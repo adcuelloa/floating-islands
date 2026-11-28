@@ -92,7 +92,9 @@ FocusScope {
 
   readonly property real textGrowth: Math.max(1, theme.fontScale)
   readonly property int connectivityColumns: Model.columns(width, Math.round(136 * s * textGrowth), gap, 2)
-  readonly property int systemColumns: Model.columns(innerWidth, Math.round(52 * s), gap, Math.min(4, Math.max(1, tiles.count)))
+  // Quick Settings: five to a row (5×2), fewer only where the dashboard is
+  // too narrow for five tiles; the columns spread evenly over its width.
+  readonly property int systemColumns: Model.columns(innerWidth, Math.round(52 * s), Math.round(4 * s), Math.min(Model.QUICK_SETTINGS_COLUMNS, Math.max(1, tiles.count)))
 
   // Tooltip state for whichever Quick Settings circular button is hovered (after delay) or keyboard-focused.
   property var hoveredTile: null
@@ -685,7 +687,10 @@ FocusScope {
 
               anchors.horizontalCenter: parent.horizontalCenter
               columns: root.systemColumns
-              columnSpacing: Math.round(14 * root.s)
+              // Even columns across the dashboard's width.
+              columnSpacing: root.systemColumns > 1
+                ? Math.max(Math.round(4 * root.s), Math.floor((quickSettingsContainer.width - root.systemColumns * Math.round(52 * root.s)) / (root.systemColumns - 1)))
+                : 0
               rowSpacing: root.gap
 
               Repeater {

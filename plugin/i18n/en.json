@@ -185,5 +185,15 @@
   "controlCenter.displays.layoutHint": "Drag or press Ctrl+Arrows to arrange · Right-click or R to rotate.",
   "controlCenter.displays.rotateHint": "Right-click or press R to rotate.",
   "controlCenter.displays.dismissError": "Dismiss message",
-  "controlCenter.tileTooltip": "%1 · %2"
+  "controlCenter.tileTooltip": "%1 · %2",
+  "controlCenter.remoteSession": "Remote Session",
+  "controlCenter.passwordlessSudo": "Passwordless Sudo",
+  "controlCenter.unknown": "Status unknown",
+  "controlCenter.screenRecording.stop": "Stop recording",
+  "controlCenter.passwordlessSudo.revoke": "Disable passwordless sudo",
+  "controlCenter.passwordlessSudo.active": "Active",
+  "controlCenter.passwordlessSudo.inactive": "Off · Setup › Security",
+  "controlCenter.remoteSession.none": "No active session",
+  "controlCenter.remoteSession.active": "Session active",
+  "controlCenter.remoteSession.peers": "Session from %1"
 }
