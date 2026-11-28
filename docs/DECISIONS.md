@@ -63,5 +63,11 @@ prototype, and why.
   while this bar is loaded.
 - **Activation is a trial by default.** It is bound to the Hyprland instance
   and ends at the next login on its own (ARCHITECTURE.md, Trial mode).
+- **Control Center bar order is presentation only (CC8.2).** With the Control
+  Center enabled and no explicit `hosted` list, the status island draws
+  `[others] [indicators] [Bluetooth] [Wi-Fi] [Audio] [Displays] [Control
+  Center] [Battery]`. `WidgetHosting.numberOrder` keeps `SUPER+CTRL+1..9` in
+  configured order. A hidden Displays button stays mounted and keeps its
+  number, so no later shortcut shifts.
 - **Rollback never depends on the shell.** It uses `omarchy bar reset` when
   available, and `jq` on `shell.json` otherwise.

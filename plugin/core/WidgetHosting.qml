@@ -21,6 +21,9 @@ Scope {
 
   // Hosted ids the numbered panel hotkeys skip (Settings.unnumberedIds).
   property var unnumbered: []
+  // Hosted ids in configured order (Settings.hostedOrder). Numbered hotkeys
+  // count in this order rather than in the order widgets were loaded or drawn.
+  property var numberOrder: []
 
   property var facades: ({})
   property var hostedItems: []
@@ -276,7 +279,16 @@ Scope {
       if (numbered && root.unnumbered.indexOf(record.moduleName) !== -1) continue
       if (seen.indexOf(record.moduleName) === -1) seen.push(record.moduleName)
     }
-    return seen
+    if (!numbered || !Array.isArray(root.numberOrder) || root.numberOrder.length === 0) return seen
+    var order = root.numberOrder
+    function rank(id) {
+      var at = order.indexOf(id)
+      return at === -1 ? order.length : at
+    }
+    // A stable sort: ids outside the configured order keep their load order.
+    return seen.map(function(id, at) { return { id: id, at: at } })
+      .sort(function(a, b) { return rank(a.id) - rank(b.id) || a.at - b.at })
+      .map(function(entry) { return entry.id })
   }
 
   function switchPanelFrom(owner, direction) {

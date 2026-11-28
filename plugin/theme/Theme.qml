@@ -94,6 +94,9 @@ QtObject {
   // bounce, so its ease-out stands in for it.
   readonly property int fast: Commons.Style.duration(120)
   readonly property int widget: Commons.Style.duration(200)
+  // The status island growing for a newly active indicator, and shrinking back.
+  readonly property int expand: Commons.Style.duration(200)
+  readonly property int contract: Commons.Style.duration(160)
   readonly property int colorChange: Commons.Style.duration(250)
   readonly property var easeOut: Commons.Style.easeOut
 }

@@ -20,6 +20,7 @@ var DEFAULTS = {
   launcherIcon: "omarchy",
   titleIcon: "app",
   controlCenter: false,
+  showDisplays: false,
   batteryPercentage: false
 }
 
@@ -39,6 +40,19 @@ var DEFAULT_INDICATOR_IDS = [
   "PasswordlessSudo", "ScreenRecording", "RemoteSession",
   "Reminder", "NightLight", "Dnd", "StayAwake"
 ]
+// Native indicators whose state and toggle the Control Center's Quick Settings
+// read and drive through the same first-party proxies (omarchy.nightlight,
+// omarchy.notifications, omarchy.idle). While the Control Center is enabled,
+// the default native inventory leaves them out of the bar; every other default
+// indicator, critical or not, stays with the native widget.
+var CONTROL_CENTER_INDICATOR_IDS = ["NightLight", "Dnd", "StayAwake"]
+
+// The permanent status utilities, in their default left-to-right order while
+// the Control Center is enabled (logic/ControlCenter.js PANELS). Widgets whose
+// registry category is "Audio" form the audio group in their configured order.
+var STATUS_ROLE_IDS = { "omarchy.bluetooth": "bluetooth", "omarchy.network": "wifi", "omarchy.monitor": "displays" }
+var STATUS_ROLE_ORDER = ["indicators", "bluetooth", "wifi", "audio", "displays"]
+var DISPLAYS_ID = "omarchy.monitor"
 
 // Widgets this bar draws itself, so they are never hosted a second time.
 var NATIVE_IDS = ["omarchy.menu", "omarchy.workspaces", "omarchy.clock", "omarchy.active-window", "omarchy.spacer", "omarchy.media"]
@@ -65,6 +79,9 @@ function read(barConfig, key) {
   out.titleIcon = TITLE_ICONS.indexOf(raw.titleIcon) !== -1 ? raw.titleIcon : DEFAULTS.titleIcon
   // Off unless asked for, while the Control Center is being built.
   out.controlCenter = raw.controlCenter === true
+  // The Displays bar button while the Control Center is enabled (it opens the
+  // same native panel the Control Center's Displays page delegates to).
+  out.showDisplays = raw.showDisplays === true
   out.batteryPercentage = raw.batteryPercentage === true
   out.trialInstance = typeof raw.trialInstance === "string" && /^[A-Za-z0-9_.-]{1,160}$/.test(raw.trialInstance)
     ? raw.trialInstance : ""
@@ -155,7 +172,9 @@ function hostedEntries(barConfig, settings) {
     for (var k = 0; k < indicatorEntries.length; k++) {
       var record = {
         id: "omarchy.indicators",
-        settings: entrySettings(indicatorEntries[k])
+        settings: settings.controlCenter
+          ? controlCenterIndicatorSettings(entrySettings(indicatorEntries[k]))
+          : entrySettings(indicatorEntries[k])
       }
       if (k > 0) record.key = "omarchy.indicators#" + k
       if (isExtra) record.extra = true
@@ -187,6 +206,61 @@ function hostedEntries(barConfig, settings) {
   // user explicitly restricted `hosted` or removed them from bar.layout.
   if (!explicitHosted && indicatorEntries.length > 0) addIndicatorInstances(true)
   return out
+}
+
+// An indicator instance's settings while the Control Center is enabled. An
+// instance that names no indicators gets the native default inventory minus
+// the ones the Control Center covers, through the native `items` setting. An
+// explicit `items` or legacy `indicators` list is the user's choice and is
+// passed through untouched, as is every other setting (`alwaysShow`, ...).
+function controlCenterIndicatorSettings(settings) {
+  var s = settings || {}
+  var hasItems = Array.isArray(s.items) && s.items.length > 0
+  var hasLegacy = Array.isArray(s.indicators) && s.indicators.length > 0
+  if (hasItems || hasLegacy) return s
+  var copy = {}
+  for (var key in s) copy[key] = s[key]
+  copy.items = DEFAULT_INDICATOR_IDS.filter(function(id) { return CONTROL_CENTER_INDICATOR_IDS.indexOf(id) === -1 })
+  return copy
+}
+
+// The hosted ids drawn at zero width while staying mounted, so their native
+// panels still open from the Control Center and from hotkeys: the power button
+// while the Battery island replaces it, and the Displays button while the
+// Control Center is enabled, unless `showDisplays` or an explicit `hosted` list
+// asks for it on the bar.
+function replacedIds(settings, batteryPresent) {
+  var out = []
+  if (!settings || !settings.controlCenter) return out
+  if (batteryPresent) out.push("omarchy.power")
+  if (!settings.showDisplays && settings.hosted === null) out.push(DISPLAYS_ID)
+  return out
+}
+
+// The left-to-right order the hosted island draws its entries in. Without the
+// Control Center, or with an explicit `hosted` list, the configured order is
+// kept as is. With the Control Center, other hosted widgets (tray, agents,
+// third-party plugins) keep their configured order first, followed by the
+// native indicators, then Bluetooth, Wi-Fi, the audio group and Displays. The
+// Control Center and Battery controls follow the hosted entries. `categories`
+// maps a hosted id to its registry category. Numbered hotkeys do not follow
+// this order (WidgetHosting numbers panels in configured order).
+function presentationOrder(entries, settings, categories) {
+  var list = Array.isArray(entries) ? entries.slice() : []
+  if (!settings || !settings.controlCenter || settings.hosted !== null) return list
+  var cats = isPlainObject(categories) ? categories : {}
+  function role(entry) {
+    if (entry.id === "omarchy.indicators") return "indicators"
+    if (STATUS_ROLE_IDS[entry.id]) return STATUS_ROLE_IDS[entry.id]
+    if (cats[entry.id] === "Audio") return "audio"
+    return ""
+  }
+  var others = list.filter(function(entry) { return role(entry) === "" })
+  for (var i = 0; i < STATUS_ROLE_ORDER.length; i++) {
+    var name = STATUS_ROLE_ORDER[i]
+    others = others.concat(list.filter(function(entry) { return role(entry) === name }))
+  }
+  return others
 }
 
 // Reports whether required critical native indicators are covered by the
@@ -225,6 +299,18 @@ function criticalIndicatorCoverage(barConfig, settings, entries) {
     coveredCritical: coveredCritical,
     missingCritical: missingCritical
   }
+}
+
+// The hosted ids in configured order, each once: the order numbered panel
+// hotkeys count in, whatever order the island draws them in.
+function hostedOrder(entries) {
+  var out = []
+  var list = Array.isArray(entries) ? entries : []
+  for (var i = 0; i < list.length; i++) {
+    var id = list[i] && typeof list[i].id === "string" ? list[i].id : ""
+    if (id && out.indexOf(id) === -1) out.push(id)
+  }
+  return out
 }
 
 // The hosted ids the numbered panel hotkeys skip (see hostedEntries).

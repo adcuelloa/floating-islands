@@ -135,7 +135,7 @@ Item {
     }
   }
 
-  // HostedIsland with leading ControlCenterButton, hosted omarchy.power, and trailing BatteryButton.
+  // HostedIsland with a ControlCenterButton control, hosted omarchy.power, and trailing BatteryButton.
   HostedIsland {
     id: statusIsland
     x: 20
@@ -146,7 +146,7 @@ Item {
     registry: ({ revision: 1, widgets: ({ "omarchy.power": { component: fakeNativePowerWidget, metadata: { firstParty: true } } }) })
     screenName: "DP-1"
     replacedIds: fakePower.batteryPresent ? ["omarchy.power"] : []
-    leading: Component {
+    control: Component {
       ControlCenterButton {
         theme: testTheme
         strings: testStrings
@@ -255,22 +255,38 @@ Item {
 
     function test_batteryGlyphFillGeometry() {
       var fill = find(batteryBtn, "batteryLevelFill")
-      verify(fill !== null)
+      var body = find(batteryBtn, "batteryLevelBody")
+      verify(fill !== null && body !== null)
       var glyph = fill.parent.parent
       compare(glyph.size, 17)
       var unit = 17 / 24
       var halfStroke = glyph.strokeWidth / 2
-      fuzzyCompare(fill.x, (2 + halfStroke) * unit, 0.001)
-      fuzzyCompare(fill.y, (7 + halfStroke) * unit, 0.001)
-      fuzzyCompare(fill.height, (10 - glyph.strokeWidth) * unit, 0.001)
-      for (const level of [0, 10, 50, 80, 100]) {
+      var center = 17 / 2
+      // The fill is the body contour at the stroke's centre line, beneath the
+      // stroke: it meets the stroke's inner edge on every side and never
+      // reaches its outer edge.
+      fuzzyCompare(body.x, center - 10 * unit, 0.001)
+      fuzzyCompare(body.y, center - 5 * unit, 0.001)
+      fuzzyCompare(body.width, 16 * unit, 0.001)
+      fuzzyCompare(body.height, 10 * unit, 0.001)
+      fuzzyCompare(body.radius, 2 * unit, 0.001)
+      // The level crop spans the glyph's height, so only its right edge cuts.
+      compare(fill.x, 0)
+      compare(fill.y, 0)
+      compare(fill.height, glyph.height)
+      var cavityLeft = (2 + halfStroke) * unit
+      var cavityWidth = (16 - glyph.strokeWidth) * unit
+      for (const level of [0, 10, 50, 80, 99]) {
         fakePower.batteryInfo = ({ present: true, percent: level, status: "discharging", charging: false })
-        fuzzyCompare(fill.width, (16 - glyph.strokeWidth) * unit * level / 100, 0.001)
+        fuzzyCompare(fill.width, cavityLeft + cavityWidth * level / 100, 0.001)
+        compare(fill.clip, true)
         compare(fill.visible, level > 0)
       }
-      fuzzyCompare(fill.x + fill.width, (18 - halfStroke) * unit, 0.001)
+      fakePower.batteryInfo = ({ present: true, percent: 100, status: "discharging", charging: false })
+      compare(fill.clip, false, "a full battery is not cut at all")
+      verify(fill.visible)
       fakePower.batteryInfo = ({ present: true, percent: 50, status: "charging", charging: true })
-      verify(!fill.visible)
+      verify(!find(batteryBtn, "batteryLevelGlyph").visible)
       verify(find(batteryBtn, "batteryChargingIcon").visible)
     }
 
@@ -314,7 +330,7 @@ Item {
     }
 
     function test_popoutContractAndHandover() {
-      var ccBtn = statusIsland.leadingItem
+      var ccBtn = statusIsland.controlItem
       var trailBat = statusIsland.trailingItem
       verify(ccBtn !== null && trailBat !== null)
 

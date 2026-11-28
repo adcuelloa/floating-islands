@@ -52,6 +52,18 @@ Item {
     _localWeekStartDay = ""
   }
   readonly property var hostedEntries: Settings.hostedEntries(barConfig, settings)
+  // The same entries in the order the hosted island draws them (see
+  // Settings.presentationOrder); hotkey numbering keeps hostedEntries' order.
+  readonly property var hostedPresentation: {
+    const revision = barWidgetRegistry ? barWidgetRegistry.revision : 0
+    const widgets = barWidgetRegistry && barWidgetRegistry.widgets ? barWidgetRegistry.widgets : {}
+    const categories = ({})
+    for (const entry of hostedEntries) {
+      const meta = widgets[entry.id] && widgets[entry.id].metadata
+      if (meta && typeof meta.category === "string") categories[entry.id] = meta.category
+    }
+    return Settings.presentationOrder(hostedEntries, settings, categories)
+  }
   readonly property var publicLayout: JSON.parse(JSON.stringify(barConfig && barConfig.layout ? barConfig.layout : {}))
   // The `locale` setting, or the Omarchy language.
   readonly property string localeTag: Calendar.resolveLocale(settings.locale, Commons.I18n.formatLocale)
@@ -289,11 +301,16 @@ Item {
     id: hiddenWatch
   }
 
-  readonly property var replacedHostedIds: settings.controlCenter && powerProfile.batteryPresent ? ["omarchy.power"] : []
+  readonly property var replacedHostedIds: Settings.replacedIds(settings, powerProfile.batteryPresent)
 
   readonly property WidgetHosting hosting: WidgetHosting {
     bar: root
-    unnumbered: Settings.unnumberedIds(root.hostedEntries).concat(root.replacedHostedIds)
+    // A hidden Displays button keeps its hotkey number, so no later number
+    // shifts when the Control Center hides it; the replaced power button
+    // never had one.
+    unnumbered: Settings.unnumberedIds(root.hostedEntries)
+      .concat(root.replacedHostedIds.filter(function(id) { return id === "omarchy.power" }))
+    numberOrder: Settings.hostedOrder(root.hostedEntries)
   }
 
   Variants {

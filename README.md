@@ -148,7 +148,10 @@ Configured under `bar.islands` in `~/.config/omarchy/shell.json` (hot-reloads au
 | `mediaEqualizer` | `animated`, `static` | `animated` |
 | `launcherIcon` | `omarchy` (Omarchy logo glyph), `grid` (generic app grid) | `omarchy` |
 | `controlCenter` | boolean: experimental Control Center entry and panel | `false` |
+| `showDisplays` | boolean: keep the Displays button on the bar while the Control Center is enabled | `false` |
 | `titleIcon` | `app` (application icon with symbol fallback), `symbol` (monochrome symbol) | `app` |
+
+With the Control Center enabled, the status island draws other hosted widgets (tray, third-party plugins) first in their configured order, then the active native indicators, Bluetooth, Wi-Fi, the audio widgets, Displays (only with `showDisplays`), the Control Center and Battery. An explicit `hosted` list keeps its own order. `SUPER+CTRL+1..9` keep counting in configured order either way.
 
 `extraHosted` brings placed stock widgets from other sections into the status island without replacing `bar.layout.right`. They keep their named shortcuts (`SUPER+CTRL+ALT+E` for World Clock, `SUPER+CTRL+ALT+W` for Weather) without shifting `SUPER+CTRL+1..9`.
 

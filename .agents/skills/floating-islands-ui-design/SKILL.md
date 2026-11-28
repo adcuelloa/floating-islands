@@ -92,6 +92,14 @@ native shell:
   - Preserve informative section labels, `Accessible.name`/`Accessible.Heading` metadata, keyboard focus order, and focus return to the originating dashboard control.
   - Never modify hosted native Omarchy panels solely for visual consistency.
 
+- **Status bar (Control Center enabled)**: macOS-like. Status appears only
+  while it needs attention, before the permanent utilities
+  (`Bluetooth, Wi-Fi, Audio, [Displays], Control Center, Battery`). Separate
+  groups with spacing, not dividers. Animate content-driven slot width only,
+  through `theme.expand` / `theme.contract`, never the native glyph. Never
+  delay, fade or clip a critical indicator to make a transition look
+  smoother.
+
 ## 5. Responsive Geometry & Accessibility
 
 - **Responsive scaling**: Derive widths and column counts from `theme.m.scale`

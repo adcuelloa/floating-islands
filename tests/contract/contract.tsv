@@ -117,6 +117,10 @@ indicators	$OMARCHY/shell/Ui/WidgetButton.qml	F	property bool concealed: false	h
 indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	property bool active: false	remote-session activity is read by the native widget
 indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	property var peers: []	remote-session tooltip stays native
 indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	function refresh()	remote-session refresh stays native
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	if (settings.items && typeof settings.items.length === "number" && settings.items.length > 0) source = settings.items	with the Control Center, the bar shows its indicator subset through the native items setting
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]	Settings.DEFAULT_INDICATOR_IDS mirrors the native default inventory, so a new upstream indicator is reviewed before the Control Center subset can omit it
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property real alongStart: root.fixedAtStart ? 0 : -reach	the idle reveal zone reaches outside the widget; the hosted slot clips it to zero width with the Control Center
+indicators	$OMARCHY/shell/plugins/panels/audio/manifest.json	F?	"category": "Audio"	the audio group in the Control Center bar order is found by registry category
 
 # --- media (Milestone 2: the native media island reads Omarchy's media service)
 media	$OMARCHY/shell/shell.qml	F	var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]	bar plugins get the media service proxy

@@ -225,11 +225,12 @@ PanelWindow {
       id: hosted
 
       theme: surface.theme
-      entries: surface.bar.hostedEntries
+      entries: surface.bar.hostedPresentation
       hosting: surface.bar.hosting
       registry: surface.bar.barWidgetRegistry
       screenName: surface.screenName
-      leading: surface.bar.settings.controlCenter ? controlCenterEntry : null
+      dynamicIndicators: surface.bar.settings.controlCenter
+      control: surface.bar.settings.controlCenter ? controlCenterEntry : null
       trailing: surface.bar.settings.controlCenter ? batteryEntry : null
       replacedIds: surface.bar.replacedHostedIds
     }
@@ -282,7 +283,7 @@ PanelWindow {
 
   // `floating-islands toggleControlCenter` (logic/ControlCenter.js ipcToggle).
   function toggleControlCenter() {
-    var entry = hosted.leadingItem as ControlCenterButton
+    var entry = hosted.controlItem as ControlCenterButton
     if (!entry) return "disabled"
     entry.toggle()
     return surface.screenName

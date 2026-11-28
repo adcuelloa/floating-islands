@@ -77,7 +77,7 @@ Item {
   }
 
   Component {
-    id: leadingEntry
+    id: controlEntry
     Rectangle { width: 30; height: 32 }
   }
 
@@ -231,20 +231,37 @@ Item {
       registry.widgets = widgets
     }
 
-    // The Control Center's entry leads the island but is not a hosted widget:
+    // The Control Center's entry follows the hosted widgets but is not one:
     // the island grows by its slot and the hotkey numbers do not move.
-    function test_leadingEntryTakesNoNumber() {
+    function test_controlEntryTakesNoNumber() {
       tryVerify(function() { return hosting.panelIdAt("right", 2) === "omarchy.power" })
       var width = island.implicitWidth
-      island.leading = leadingEntry
+      island.control = controlEntry
       tryCompare(island, "implicitWidth", width + 30 + theme.m.itemGap)
-      verify(island.leadingItem !== null)
+      verify(island.controlItem !== null)
       compare(hosting.panelIdAt("right", 1), "user.audio")
       compare(hosting.panelIdAt("right", 2), "omarchy.power")
       compare(hosting.panelIds(false), ["user.audio", "omarchy.power"])
-      island.leading = null
+      island.control = null
       tryCompare(island, "implicitWidth", width)
-      compare(island.leadingItem, null)
+      compare(island.controlItem, null)
+    }
+
+    // The island may draw widgets in another order than they are configured
+    // (Settings.presentationOrder); the numbered hotkeys keep counting in the
+    // configured order.
+    function test_numbersFollowConfiguredOrder() {
+      tryVerify(function() { return hosting.panelIdAt("right", 2) === "omarchy.power" })
+      compare(hosting.panelIdAt("right", 1), "user.audio")
+      hosting.numberOrder = ["omarchy.power", "user.audio"]
+      compare(hosting.panelIdAt("right", 1), "omarchy.power")
+      compare(hosting.panelIdAt("right", 2), "user.audio")
+      compare(hosting.panelIds(false), ["user.audio", "omarchy.power"], "unnumbered lookups are unchanged")
+      hosting.numberOrder = ["user.audio"]
+      compare(hosting.panelIdAt("right", 1), "user.audio")
+      compare(hosting.panelIdAt("right", 2), "omarchy.power", "ids outside the order come last")
+      hosting.numberOrder = []
+      compare(hosting.panelIdAt("right", 1), "user.audio")
     }
 
     function test_runGoesThroughOmarchy() {

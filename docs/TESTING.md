@@ -50,6 +50,13 @@ indicators, and their native button components. It substitutes synthetic
 services and subprocess results. It never executes a native action. It covers
 native reveal, click and tooltip delivery, refresh fan-out, service and widget
 availability, and indicator continuity when the Control Center entry changes.
+With the Control Center enabled (`HostedIsland.dynamicIndicators`), it also
+covers zero idle width with no hover reveal, activation and contraction
+geometry, a fixed right edge, glyph position stability across animation
+frames, rapid toggling, reduced motion, the optional Displays slot, and the
+restored native hover strip with the Control Center disabled. These states are
+synthetic. They do not replace a live recording, remote session or sudo
+acceptance.
 For private PNG captures, set `ISLANDS_QML_EVIDENCE_DIR` to an existing private
 directory outside the checkout and use `QT_SCALE_FACTOR=1.25` to render at 125%.
 

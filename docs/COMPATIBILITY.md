@@ -261,7 +261,7 @@ routing and the shortcuts below.
 | Calendar (`omarchy.clock`) | Native clock island and calendar. `logic/Routes.js` maps the id to the calendar (summon opens on the focused output, hide closes on every output, open while any output shows it). Hover reveals seconds progressively; right-click cycles Omarchy's 10 native horizontal formats (plus custom `format`/`formatAlt`) and persists via `PluginShellApi.updateEntryInline("omarchy.clock", ...)` (falling back to `mutateShellConfig` when `omarchy.clock` is absent from `bar.layout`); middle-click invokes `omarchy-menu-timezone` via `Commons.Util.execArgv`. `Bar.qml` registers `ShellIpc` for `omarchy.clock` (`refresh`, `cycleFormat`, `open`, `close`, `show`, `hide`, `toggle`; `toggleWeekStart` is not implemented because `CalendarView` follows locale week start; hot-reload IPC replacement requires `omarchy restart shell` per item 9 above) | SUPER+CTRL+ALT+D works |
 | World clock (`omarchy.elsewhen`) | Not shown by default. `extraHosted: ["omarchy.elsewhen"]` hosts the stock widget itself (one icon button) | SUPER+CTRL+ALT+E works once hosted |
 | Weather (`omarchy.weather`) | Not shown by default. `extraHosted: ["omarchy.weather"]` hosts the stock widget (a short label) | SUPER+CTRL+ALT+W (`omarchy-notification-weather`) works once hosted |
-| Indicators (`omarchy.indicators`) | Configured instances are hosted in the status island from all layout sections | Native indicator clicks and `omarchy.indicators refresh` |
+| Indicators (`omarchy.indicators`) | Configured instances are hosted in the status island from all layout sections. With the Control Center enabled, they show only while active, before Bluetooth (see Native indicators) | Native indicator clicks and `omarchy.indicators refresh` |
 | System update (`omarchy.system-update`) | Not shown | None depends on it; `omarchy update` stays in the menu |
 
 **Visual constraints of `extraHosted`.** The widgets join the status island
@@ -320,6 +320,44 @@ Floating Islands forwards only the four required proxies to the registered
 first-party indicator widget. Unavailable proxies and failed native probes
 retain native behavior. The public proxy for an unloaded service may return
 default values, so an idle or empty slot alone cannot establish inactivity.
+
+#### With the Control Center enabled (dynamic presentation)
+
+The Control Center's Quick Settings read and toggle Night Light, Do Not
+Disturb and Stay Awake through the same first-party proxies the native
+indicators use (`omarchy.nightlight`, `omarchy.notifications`,
+`omarchy.idle`), with the same state authority and pending/failed reporting.
+While it is enabled, an indicator instance with no `items` (or legacy
+`indicators`) list is passed the native default inventory minus those three
+through the native `items` setting: Passwordless sudo, Screen recording,
+Remote session and Reminder. These remain native widgets with native state,
+glyphs, tooltips, actions and refresh. An explicit list, `alwaysShow` and all
+other settings are passed through unchanged. `Settings.DEFAULT_INDICATOR_IDS`
+mirrors the native default inventory, and the contract fails when upstream
+changes it, so a new upstream indicator is reviewed before this subset can
+leave it out.
+
+The idle hover strip is not used. The hosted slot clips the widget to its own
+width, so an idle instance has zero width, no gap and no hover target. The
+native reveal zone, which extends outside the widget, cannot be reached while
+idle. Active indicators show immediately at full size. The slot opens in
+200 ms and closes in 160 ms (`OutCubic`, through `Style.duration`, so zero with
+animations off). Only the slot's width is animated, not the native glyph. The
+island is anchored on the right, so it grows to the left. Bluetooth, Wi-Fi,
+Audio, the Control Center and Battery keep their positions. Pointer hover over
+an active indicator still triggers the native reveal of its inactive siblings.
+That is native behaviour and is left unchanged.
+
+**Limitation.** The inactive Passwordless sudo glyph's native action (opening
+the grant prompt) is only reachable through the native reveal. With the
+Control Center enabled it is reachable while another indicator in the instance
+is active, from the CLI (`omarchy-sudo-passwordless`), or with `alwaysShow: true`
+or the Control Center disabled. The Control Center has no equivalent action.
+Recording and reminders have equivalents in the Control Center's Quick
+Settings.
+
+With the Control Center disabled, all of the above is off. The native
+inventory, the idle hover strip and the configured order are restored.
 
 `floating-islands geometry` reports configured coverage by critical indicator
 type. `floating-islands slots` reports registry and loader state, width and the

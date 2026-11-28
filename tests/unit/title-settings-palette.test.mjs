@@ -31,7 +31,7 @@ test("app kinds pick the design's icons", () => {
 test("settings fall back to defaults on missing or malformed values", () => {
   assert.deepEqual(plain(Settings.read({}, "islands")), {
     density: "compact", tier: "auto", timeFormat: "HH:mm", showTitle: true, hostWidgets: true, hosted: null, extraHosted: [], trialInstance: "",
-    locale: "auto", showMedia: true, mediaEqualizer: "animated", launcherIcon: "omarchy", titleIcon: "app", controlCenter: false, batteryPercentage: false,
+    locale: "auto", showMedia: true, mediaEqualizer: "animated", launcherIcon: "omarchy", titleIcon: "app", controlCenter: false, showDisplays: false, batteryPercentage: false,
   });
   assert.equal(Settings.read({ islands: { controlCenter: true } }, "islands").controlCenter, true);
   assert.equal(Settings.read({ islands: { controlCenter: "yes" } }, "islands").controlCenter, false, "only a real true turns it on");

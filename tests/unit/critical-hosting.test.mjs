@@ -129,3 +129,71 @@ test("criticalIndicatorCoverage distinguishes explicit exclusions from accidenta
   assert.equal(subsetCoverage.status, "excluded_subset");
   assert.deepEqual(subsetCoverage.missingCritical, ["PasswordlessSudo", "ScreenRecording", "RemoteSession"]);
 });
+
+test("Control Center leaves its covered indicators out of the default native inventory only", () => {
+  const indicator = (extra) => ({ layout: { centerBegin: [{ id: "omarchy.indicators", ...extra }], right: ["omarchy.network"] } });
+  const settingsFor = (barConfig, cc) => Settings.read({ ...barConfig, islands: { controlCenter: cc } }, "islands");
+
+  const defaultConfig = indicator({});
+  const off = plain(Settings.hostedEntries(defaultConfig, settingsFor(defaultConfig, false)));
+  assert.deepEqual(off.find((e) => e.id === "omarchy.indicators").settings, {}, "native defaults without the Control Center");
+
+  const on = plain(Settings.hostedEntries(defaultConfig, settingsFor(defaultConfig, true)));
+  assert.deepEqual(on.find((e) => e.id === "omarchy.indicators").settings.items,
+    ["PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder"]);
+  const coverage = plain(Settings.criticalIndicatorCoverage(defaultConfig, settingsFor(defaultConfig, true), on));
+  assert.equal(coverage.status, "covered");
+
+  // Other native settings survive; explicit lists are the user's choice.
+  const always = indicator({ alwaysShow: true });
+  assert.deepEqual(plain(Settings.hostedEntries(always, settingsFor(always, true)))[1].settings,
+    { alwaysShow: true, items: ["PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder"] });
+  for (const explicit of [{ items: ["NightLight", "ScreenRecording"] }, { indicators: ["Dnd"] }]) {
+    const config = indicator(explicit);
+    assert.deepEqual(plain(Settings.hostedEntries(config, settingsFor(config, true)))[1].settings, explicit);
+  }
+  // An empty list means the native default inventory.
+  const empty = indicator({ items: [] });
+  assert.deepEqual(plain(Settings.hostedEntries(empty, settingsFor(empty, true)))[1].settings.items,
+    ["PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder"]);
+  assert.deepEqual(plain(Settings.CONTROL_CENTER_INDICATOR_IDS.filter((id) => Settings.CRITICAL_INDICATOR_IDS.includes(id))), [],
+    "no critical indicator is ever left to the Control Center");
+});
+
+test("presentation order puts the status utilities last and keeps configured order otherwise", () => {
+  const right = ["omarchy.tray", "omarchy.keyboard-layout", "user.agents", "omarchy.bluetooth", "omarchy.network",
+    "omarchy.mv7plus", "user.audio", "omarchy.monitor", "omarchy.power"];
+  const barConfig = { layout: { centerBegin: [{ id: "omarchy.indicators" }], right } };
+  const categories = { "omarchy.mv7plus": "Audio", "user.audio": "Audio", "omarchy.power": "System", "omarchy.tray": "Status" };
+  const read = (islands) => Settings.read({ ...barConfig, islands }, "islands");
+  const ids = (islands) => {
+    const settings = read(islands);
+    return plain(Settings.presentationOrder(Settings.hostedEntries(barConfig, settings), settings, categories)).map((e) => e.id);
+  };
+
+  assert.deepEqual(ids({ controlCenter: true }), [
+    "omarchy.tray", "omarchy.keyboard-layout", "user.agents", "omarchy.power",
+    "omarchy.indicators", "omarchy.bluetooth", "omarchy.network", "omarchy.mv7plus", "user.audio", "omarchy.monitor",
+  ]);
+  // Without the Control Center, the configured order with indicators last, as before.
+  assert.deepEqual(ids({}), [...right, "omarchy.indicators"]);
+  // An explicit hosted list is the user's order.
+  const hosted = ["omarchy.network", "omarchy.indicators", "omarchy.bluetooth"];
+  assert.deepEqual(ids({ controlCenter: true, hosted }), hosted);
+  // Unknown categories and missing registries fall back to the configured order.
+  const settings = read({ controlCenter: true });
+  assert.deepEqual(plain(Settings.presentationOrder(Settings.hostedEntries(barConfig, settings), settings, null)).map((e) => e.id).slice(-4),
+    ["omarchy.indicators", "omarchy.bluetooth", "omarchy.network", "omarchy.monitor"]);
+  // Numbered hotkeys keep counting in configured order.
+  assert.deepEqual(plain(Settings.hostedOrder(Settings.hostedEntries(barConfig, settings))), [...right, "omarchy.indicators"]);
+});
+
+test("Displays is hidden by default with the Control Center and kept mounted", () => {
+  const read = (islands) => Settings.read({ islands }, "islands");
+  assert.deepEqual(plain(Settings.replacedIds(read({}), true)), []);
+  assert.deepEqual(plain(Settings.replacedIds(read({ controlCenter: true }), true)), ["omarchy.power", "omarchy.monitor"]);
+  assert.deepEqual(plain(Settings.replacedIds(read({ controlCenter: true }), false)), ["omarchy.monitor"]);
+  assert.deepEqual(plain(Settings.replacedIds(read({ controlCenter: true, showDisplays: true }), true)), ["omarchy.power"]);
+  assert.deepEqual(plain(Settings.replacedIds(read({ controlCenter: true, hosted: ["omarchy.monitor"] }), true)), ["omarchy.power"]);
+  assert.equal(read({ showDisplays: "yes" }).showDisplays, false);
+});

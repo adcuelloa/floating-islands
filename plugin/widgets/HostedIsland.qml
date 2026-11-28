@@ -57,10 +57,10 @@ Island {
     return out
   }
 
-  // A native control at the start of the island (the Control Center entry),
-  // or nothing. It is not a hosted widget, so it takes no hotkey number.
-  property Component leading: null
-  readonly property Item leadingItem: leadingLoader.item as Item
+  // A native control after the hosted widgets (the Control Center entry), or
+  // nothing. It is not a hosted widget, so it takes no hotkey number.
+  property Component control: null
+  readonly property Item controlItem: controlLoader.item as Item
   // A native control at the end of the island (the independent Battery widget),
   // or nothing. Also unnumbered.
   property Component trailing: null
@@ -68,15 +68,12 @@ Island {
   // Hosted widget ids whose ordinary bar button is replaced by a native
   // Floating Islands control while staying mounted for native panel handover.
   property var replacedIds: []
-
-  Loader {
-    id: leadingLoader
-
-    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-    active: root.leading !== null
-    visible: active
-    sourceComponent: root.leading
-  }
+  // The Control Center's dynamic presentation of the native indicators: no
+  // idle hover strip, so an idle indicator instance takes no room and no
+  // hover; while one shows, a little extra space sets it apart, and its slot
+  // grows and shrinks with a short animation. Off, the native presentation
+  // (including the idle hover strip) is kept as is.
+  property bool dynamicIndicators: false
 
   ListModel { id: slotModel }
 
@@ -99,19 +96,23 @@ Island {
         && !!(slot.registered && slot.registered.metadata && slot.registered.metadata.firstParty === true)
       readonly property bool shown: !replaced && slot.visual !== null && slot.visual.visible && slot.visual.implicitWidth > 0
       // Keep a narrow native hover strip inside the existing input region.
-      readonly property bool idleReveal: indicator && !replaced && slot.visual !== null && slot.visual.visible
+      readonly property bool idleReveal: indicator && !root.dynamicIndicators && !replaced && slot.visual !== null && slot.visual.visible
         && slot.visual.implicitWidth === 0 && slot.visual.implicitHeight > 0 && slot.settings.alwaysShow !== true
         && Settings.indicatorItems(slot.settings).some(function(id) { return id !== "RemoteSession" })
       readonly property real revealWidth: 2 * root.theme.m.buttonInset
       readonly property bool hasPrecedingVisible: {
-        if (leadingLoader.active) return true
         for (var k = 0; k < index; k++) {
           var prev = slots.itemAt(k)
           if (prev && prev.implicitWidth > 0) return true
         }
         return false
       }
-      readonly property real gap: contentWidth > 0 && hasPrecedingVisible ? root.theme.m.itemGap : 0
+      // The active dynamic indicator group stands a little apart from its
+      // neighbours: no divider, just space.
+      readonly property bool grouped: root.dynamicIndicators && indicator && contentWidth > 0
+      readonly property real gap: contentWidth > 0 && hasPrecedingVisible
+        ? root.theme.m.itemGap + (grouped ? root.theme.m.buttonInset : 0) : 0
+      readonly property real trailingGap: grouped ? root.theme.m.buttonInset : 0
       readonly property real contentWidth: shown ? Math.max(slot.visual.implicitWidth, root.theme.m.statusSlot)
         : (idleReveal ? revealWidth : 0)
       property var indicatorTooltipTarget: null
@@ -160,6 +161,7 @@ Island {
           visible: cell.shown,
           idleReveal: cell.idleReveal,
           width: cell.contentWidth,
+          drawnWidth: cell.width,
           loads: slot.loads
         }
       }
@@ -167,14 +169,30 @@ Island {
       anchors.verticalCenter: parent ? parent.verticalCenter : undefined
       // Never hidden: `shown` reads the widget's effective visibility, which a
       // hidden cell would force to false. An absent widget takes no width.
-      width: gap + contentWidth
+      width: gap + contentWidth + trailingGap
       implicitWidth: contentWidth
       height: root.theme.m.islandHeight - 2 * root.theme.m.buttonInset
+
+      // The island is anchored by its right edge, so the slot grows to the
+      // left. Only the width animates: the widget's own content is laid out at
+      // its final size and place at once, so a newly active indicator is never
+      // clipped or moved while the slot opens (its short opacity fade is the
+      // native button's own). No animation while the width holds.
+      Behavior on width {
+        id: widthBehavior
+        enabled: root.dynamicIndicators && cell.indicator && root.theme.expand > 0
+        NumberAnimation {
+          duration: widthBehavior.targetValue > cell.width ? root.theme.expand : root.theme.contract
+          easing.type: Easing.OutCubic
+        }
+      }
 
       Item {
         id: contentBox
 
-        x: cell.gap
+        // Against the slot's right edge at the final width; it equals gap
+        // whenever the slot is not animating.
+        x: cell.width - cell.trailingGap - cell.contentWidth
         width: cell.contentWidth
         height: parent.height
         clip: true
@@ -296,6 +314,35 @@ Island {
     }
   }
 
+  // The Control Center control, after the hosted widgets and before the
+  // trailing control.
+  Item {
+    id: controlSlot
+
+    readonly property bool shown: controlLoader.active && root.controlItem !== null && root.controlItem.visible && root.controlItem.width > 0
+    readonly property bool hasPrecedingVisible: {
+      for (let k = 0; k < slots.count; k++) {
+        let prev = slots.itemAt(k)
+        if (prev && prev.implicitWidth > 0) return true
+      }
+      return false
+    }
+    readonly property real gap: shown && hasPrecedingVisible ? root.theme.m.itemGap : 0
+
+    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+    width: shown ? gap + root.controlItem.width : 0
+    height: root.theme.m.islandHeight - 2 * root.theme.m.buttonInset
+
+    Loader {
+      id: controlLoader
+
+      x: controlSlot.gap
+      anchors.verticalCenter: parent.verticalCenter
+      active: root.control !== null
+      sourceComponent: root.control
+    }
+  }
+
   // Trailing native control slot (e.g. independent BatteryButton). Never hidden
   // itself so `shown` can read the loaded item's effective visibility cleanly;
   // an absent or hidden trailing control takes zero width and zero gap.
@@ -304,14 +351,7 @@ Island {
 
     readonly property Item visual: trailingLoader.item as Item
     readonly property bool shown: trailingLoader.active && visual !== null && visual.visible && visual.implicitWidth > 0
-    readonly property bool hasPrecedingVisible: {
-      if (leadingLoader.active && root.leadingItem && root.leadingItem.visible && root.leadingItem.implicitWidth > 0) return true
-      for (let k = 0; k < slots.count; k++) {
-        let prev = slots.itemAt(k)
-        if (prev && prev.width > 0) return true
-      }
-      return false
-    }
+    readonly property bool hasPrecedingVisible: controlSlot.shown || controlSlot.hasPrecedingVisible
     readonly property real gap: shown && hasPrecedingVisible ? root.theme.m.itemGap : 0
     readonly property real contentWidth: shown ? visual.implicitWidth : 0
 

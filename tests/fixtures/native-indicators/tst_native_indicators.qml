@@ -102,12 +102,34 @@ Item {
     }
   }
 
+  // Stand-ins for the permanent status utilities: a glyph in a status slot.
+  component StatusGlyph: Item {
+    property string glyph: ""
+    implicitWidth: testTheme.m.statusSlot
+    implicitHeight: 32
+    Text {
+      anchors.centerIn: parent
+      text: parent.glyph
+      color: testTheme.foreground
+      font.family: "JetBrainsMono Nerd Font"
+      font.pixelSize: 15
+    }
+  }
+  Component { id: bluetoothComponent; StatusGlyph { glyph: "\u{f00af}" } }
+  Component { id: networkComponent; StatusGlyph { glyph: "\u{f05a9}" } }
+  Component { id: audioComponent; StatusGlyph { glyph: "\u{f057e}" } }
+  Component { id: monitorComponent; StatusGlyph { glyph: "\u{f0379}" } }
+
   QtObject {
     id: registry
     property int revision: 0
     property var widgets: ({
       "omarchy.indicators": { component: nativeComponent, metadata: { firstParty: true } },
-      "fixture.sibling": { component: siblingComponent }
+      "fixture.sibling": { component: siblingComponent },
+      "omarchy.bluetooth": { component: bluetoothComponent },
+      "omarchy.network": { component: networkComponent },
+      "fixture.audio": { component: audioComponent, metadata: { category: "Audio" } },
+      "omarchy.monitor": { component: monitorComponent }
     })
   }
 
@@ -304,6 +326,18 @@ Item {
       verify(capture.saved, name)
     }
 
+    // Evidence only: one frame of a transition, saved without waiting so the
+    // animation keeps its pace.
+    property int pendingFrames: 0
+    function frame(n) {
+      if (Native.FixtureConfig.evidence === "") return
+      pendingFrames++
+      barPreview.grabToImage(function(result) {
+        result.saveToFile(Native.FixtureConfig.evidence + "/cc82-expand-frame-" + String(n).padStart(2, "0") + ".png")
+        pendingFrames--
+      })
+    }
+
     function activeButton(item, moduleName) {
       if (item.indicatorBlock === "active" && item.moduleName === moduleName && item.visible && item.tooltipText) return item
       for (const child of item.children) {
@@ -330,7 +364,9 @@ Item {
 
     function cleanup() {
       mouseMove(scene, 4, 4)
-      island.leading = null
+      island.dynamicIndicators = false
+      island.replacedIds = []
+      island.control = null
       island.entries = []
       second.entries = []
       wait(25)
@@ -405,11 +441,11 @@ Item {
       tryVerify(function() { return nativeWidget(1) && nativeWidget(1).bar !== null })
       const other = nativeWidget(1)
       compare(second.describeSlots()[0].width, 0)
-      island.leading = controlCenterEntry
-      tryVerify(function() { return !!island.leadingItem })
+      island.control = controlCenterEntry
+      tryVerify(function() { return !!island.controlItem })
       compare(nativeWidget(0), widget)
-      island.leading = null
-      tryCompare(island, "leadingItem", null)
+      island.control = null
+      tryCompare(island, "controlItem", null)
       compare(nativeWidget(0), widget)
       const entry = widget.bar.shell
       compare(entry.firstPartyServiceFor("omarchy.media"), null)
@@ -479,6 +515,232 @@ Item {
       compare(island.describeSlots()[1].width, 0)
       registry.widgets = available
       tryVerify(function() { return !!nativeWidget(0) })
+    }
+
+    // ---------------------------------------------------- CC8.2 dynamic mode
+
+    // The Control Center's default: the native widget with its critical and
+    // attention items (Settings.controlCenterIndicatorSettings), drawn after
+    // other widgets and before Bluetooth, Wi-Fi, Audio, the Control Center
+    // and Battery (Settings.presentationOrder).
+    readonly property var dynamicEntries: [
+      { id: "fixture.sibling" },
+      { id: "omarchy.indicators", extra: true, settings: { items: ["PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder"] } },
+      { id: "omarchy.bluetooth" },
+      { id: "omarchy.network" },
+      { id: "fixture.audio" },
+      { id: "omarchy.monitor" }
+    ]
+
+    function slotOf(id) {
+      const slots = island.describeSlots()
+      for (let i = 0; i < slots.length; i++) if (slots[i] && slots[i].id === id) return slots[i]
+      return null
+    }
+
+    // Row widths settle at polish time, so expected widths are computed and
+    // waited for rather than read back.
+    function idleWidth() {
+      const gap = testTheme.m.itemGap
+      return 2 * testTheme.m.buttonInset + 2 * island.borderWidth
+        + 44 + 3 * (gap + testTheme.m.statusSlot) + gap + island.controlItem.width
+    }
+    readonly property real activeSlot: testTheme.m.itemGap + 2 * testTheme.m.buttonInset + testTheme.m.statusSlot
+
+    function enterDynamic() {
+      island.dynamicIndicators = true
+      island.replacedIds = ["omarchy.monitor"]
+      island.control = controlCenterEntry
+      island.entries = dynamicEntries
+      tryVerify(function() { return !!island.controlItem && island.controlItem.width > 0 })
+      tryVerify(function() { return nativeWidget(0) && nativeWidget(0).indicatorEntries.length === 4 })
+      settle(false, false)
+      tryCompare(nativeWidget(0), "implicitWidth", 0)
+      tryCompare(island, "implicitWidth", idleWidth())
+      return idleWidth()
+    }
+
+    function controlX() { return island.controlItem.mapToItem(barPreview, 0, 0).x }
+
+    function test_dynamicIdleTakesNoRoomAndNoHover() {
+      enterDynamic()
+      const widget = nativeWidget(0)
+      const slot = slotOf("omarchy.indicators")
+      compare(slot.idleReveal, false)
+      compare(slot.width, 0)
+      tryVerify(function() { return slotOf("omarchy.indicators").drawnWidth === 0 })
+      compare(slotOf("omarchy.monitor").width, 0, "Displays is hidden by default")
+      // Idle width: sibling, three status glyphs and the control, no gap or
+      // strip for the idle indicator group.
+      const idle = idleWidth()
+      save(barPreview, "cc82-01-idle-synthetic")
+
+      // Where the native zone would reach for the hidden glyphs, the pointer
+      // reveals nothing and the island holds still.
+      const edge = widget.mapToItem(barPreview, 0, widget.height / 2)
+      for (const dx of [-30, -12, -4, -1, 0, 1]) {
+        mouseMove(barPreview, edge.x + dx, edge.y)
+        wait(20)
+        compare(widget.revealInactiveIndicators, false, "no hover reveal at " + dx)
+        compare(island.implicitWidth, idle)
+      }
+    }
+
+    function test_dynamicActivationExpandsLeftAndContracts() {
+      const idle = enterDynamic()
+      Commons.Style.reduceMotion = false
+      const widget = nativeWidget(0)
+      const anchor = controlX()
+      const islandRight = island.mapToItem(barPreview, island.width, 0).x
+
+      widget.refresh()
+      settle(true, false)
+      tryCompare(widget, "activeIndicatorIds", ["ScreenRecording"])
+      // The active copy probes the native status once more when it loads.
+      settle(true, false)
+      // The glyph is laid out at its final size and place at once, while
+      // the slot opens over the next frames. Its opacity is the native
+      // button's own short fade.
+      const recording = activeButton(widget, "ScreenRecording")
+      verify(recording !== null)
+      tryVerify(function() { return slotOf("omarchy.indicators").width === testTheme.m.statusSlot })
+      const final = activeSlot
+      verify(slotOf("omarchy.indicators").drawnWidth < final, "the slot animates open")
+      // Sampled once the island's row has placed its slots for the frame,
+      // as the user sees them.
+      let row = recording
+      while (row && row.objectName !== "hostedSlot") row = row.parent
+      row = row.parent
+      const positions = []
+      const widths = []
+      while (slotOf("omarchy.indicators").drawnWidth < final && positions.length < 60) {
+        waitForRendering(barPreview, 100)
+        waitForItemPolished(row)
+        positions.push(recording.mapToItem(barPreview, 0, 0).x)
+        widths.push(slotOf("omarchy.indicators").drawnWidth)
+        frame(positions.length)
+      }
+      verify(widths.some(function(w) { return w > 0 && w < final }), "intermediate frames: " + widths)
+      tryVerify(function() { return slotOf("omarchy.indicators").drawnWidth === final }, 1000)
+      tryVerify(function() { return pendingFrames === 0 }, 5000)
+      waitForItemPolished(row)
+      const settled = recording.mapToItem(barPreview, 0, 0).x
+      for (const x of positions) fuzzyCompare(x, settled, 0.5)
+      tryCompare(recording, "opacity", 1)
+      tryCompare(island, "implicitWidth", idle + final)
+      // Permanent controls on the right never moved; the island grew left.
+      compare(controlX(), anchor)
+      compare(island.mapToItem(barPreview, island.width, 0).x, islandRight)
+      save(barPreview, "cc82-02-recording-synthetic")
+
+      // Native routing: tooltip and stop action stay the native button's.
+      const at = recording.mapToItem(barPreview, recording.width / 2, recording.height / 2)
+      mouseMove(barPreview, at.x, at.y)
+      tryCompare(bar, "tooltip", "bar.stopRecording")
+      mouseClick(recording, recording.width / 2, recording.height / 2)
+      tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"])
+      mouseMove(scene, 4, 4)
+      tryCompare(widget, "revealInactiveIndicators", false)
+      tryCompare(island, "implicitWidth", idle + final, 1000)
+
+      // Every critical indicator at once.
+      remote.active = true
+      widget.refresh()
+      settle(true, true)
+      tryVerify(function() { return widget.activeIndicatorIds.length === 3 })
+      tryVerify(function() {
+        const content = Math.max(widget.implicitWidth, testTheme.m.statusSlot)
+        return widget.implicitWidth > testTheme.m.statusSlot
+          && island.implicitWidth === idle + final - testTheme.m.statusSlot + content
+      }, 1000)
+      // All three glyphs are inside the island's drawn bounds.
+      for (const name of ["PasswordlessSudo", "ScreenRecording", "RemoteSession"]) {
+        const glyph = activeButton(widget, name)
+        verify(glyph !== null, name)
+        const left = glyph.mapToItem(island, 0, 0).x
+        verify(left >= 0 && left + glyph.width <= island.width, name + " inside the island")
+      }
+      compare(controlX(), anchor)
+      save(barPreview, "cc82-03-multiple-synthetic")
+
+      // Contraction back to zero width, through the shorter animation.
+      remote.active = false
+      widget.refresh()
+      settle(false, false)
+      tryCompare(widget, "implicitWidth", 0)
+      verify(slotOf("omarchy.indicators").drawnWidth > 0, "the slot closes over a few frames")
+      save(barPreview, "cc82-04-contracting-synthetic")
+      tryVerify(function() { return slotOf("omarchy.indicators").drawnWidth === 0 }, 1000)
+      tryCompare(island, "implicitWidth", idle)
+      compare(controlX(), anchor)
+    }
+
+    function test_dynamicRapidChangesSettle() {
+      const idle = enterDynamic()
+      Commons.Style.reduceMotion = false
+      const widget = nativeWidget(0)
+      const final = activeSlot
+      for (let i = 0; i < 6; i++) {
+        widget.refresh()
+        settle(i % 2 === 0, false)
+        wait(30)
+      }
+      // Ends inactive, at the idle width with no stray animation.
+      tryVerify(function() { return slotOf("omarchy.indicators").drawnWidth === 0 }, 1000)
+      tryCompare(island, "implicitWidth", idle)
+      wait(250)
+      compare(island.implicitWidth, idle)
+      // Ends active.
+      widget.refresh()
+      settle(true, false)
+      wait(40)
+      widget.refresh()
+      settle(false, false)
+      wait(40)
+      widget.refresh()
+      settle(true, false)
+      tryVerify(function() { return slotOf("omarchy.indicators").drawnWidth === final }, 1000)
+      tryCompare(island, "implicitWidth", idle + final)
+      wait(250)
+      compare(island.implicitWidth, idle + final)
+    }
+
+    function test_dynamicReducedMotionIsImmediate() {
+      const idle = enterDynamic()
+      const widget = nativeWidget(0)
+      widget.refresh()
+      settle(true, false)
+      tryCompare(widget, "activeIndicatorIds", ["ScreenRecording"])
+      tryVerify(function() { return slotOf("omarchy.indicators").width === testTheme.m.statusSlot })
+      compare(slotOf("omarchy.indicators").drawnWidth, activeSlot, "no animation with animations off")
+      tryCompare(island, "implicitWidth", idle + activeSlot)
+    }
+
+    function test_dynamicOptionalDisplaysAndNativeRestore() {
+      const idle = enterDynamic()
+      const widget = nativeWidget(0)
+      island.replacedIds = []
+      tryCompare(island, "implicitWidth", idle + testTheme.m.itemGap + testTheme.m.statusSlot)
+      save(barPreview, "cc82-05-optional-displays-synthetic")
+      island.replacedIds = ["omarchy.monitor"]
+      tryCompare(island, "implicitWidth", idle)
+
+      // Control Center off: the native presentation and its idle hover strip.
+      island.control = null
+      island.replacedIds = []
+      island.dynamicIndicators = false
+      island.entries = [dynamicEntries[0], { id: "omarchy.indicators", extra: true, settings: {} }]
+      compare(nativeWidget(0), widget, "the native widget is kept, not rebuilt")
+      tryCompare(widget.indicatorEntries, "length", 7)
+      tryVerify(function() { return slotOf("omarchy.indicators").idleReveal === true })
+      tryCompare(island, "implicitWidth", 44 + 4 * testTheme.m.buttonInset + testTheme.m.itemGap + 2 * island.borderWidth)
+      const at = widget.mapToItem(barPreview, widget.width - 4, widget.height / 2)
+      mouseMove(barPreview, at.x, at.y)
+      tryCompare(widget, "revealInactiveIndicators", true)
+      tryVerify(function() { return widget.implicitWidth > 0 })
+      save(barPreview, "cc82-06-native-restored-hover-synthetic")
+      mouseMove(scene, 4, 4)
+      tryCompare(widget, "revealInactiveIndicators", false)
     }
   }
 }
