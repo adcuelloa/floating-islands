@@ -121,6 +121,7 @@ indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	if (settings.ite
 indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]	Settings.DEFAULT_INDICATOR_IDS mirrors the native default inventory, so a new upstream indicator is reviewed before the Control Center subset can omit it
 indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property real alongStart: root.fixedAtStart ? 0 : -reach	the idle reveal zone reaches outside the widget; the hosted slot clips it to zero width with the Control Center
 indicators	$OMARCHY/shell/plugins/panels/audio/manifest.json	F?	"category": "Audio"	the audio group in the Control Center bar order is found by registry category
+indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	F?	"setup.security.passwordless-sudo": {"icon":"󰟵","label":"Passwordless Sudo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless"}	with the Control Center, the native menu is the graphical grant route while no indicator is active
 
 # --- media (Milestone 2: the native media island reads Omarchy's media service)
 media	$OMARCHY/shell/shell.qml	F	var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]	bar plugins get the media service proxy

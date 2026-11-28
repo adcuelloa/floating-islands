@@ -52,8 +52,10 @@ native reveal, click and tooltip delivery, refresh fan-out, service and widget
 availability, and indicator continuity when the Control Center entry changes.
 With the Control Center enabled (`HostedIsland.dynamicIndicators`), it also
 covers zero idle width with no hover reveal, activation and contraction
-geometry, a fixed right edge, glyph position stability across animation
-frames, rapid toggling, reduced motion, the optional Displays slot, and the
+geometry, a fixed right edge, a per-frame check that indicator glyphs stay
+inside their slot and the island and overlap no neighbour (expansion,
+multiple indicators, contraction, native hover reveal), rapid toggling,
+reduced motion, the optional Displays slot, and the
 restored native hover strip with the Control Center disabled. These states are
 synthetic. They do not replace a live recording, remote session or sudo
 acceptance.

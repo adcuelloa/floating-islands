@@ -340,21 +340,39 @@ leave it out.
 The idle hover strip is not used. The hosted slot clips the widget to its own
 width, so an idle instance has zero width, no gap and no hover target. The
 native reveal zone, which extends outside the widget, cannot be reached while
-idle. Active indicators show immediately at full size. The slot opens in
-200 ms and closes in 160 ms (`OutCubic`, through `Style.duration`, so zero with
-animations off). Only the slot's width is animated, not the native glyph. The
-island is anchored on the right, so it grows to the left. Bluetooth, Wi-Fi,
-Audio, the Control Center and Battery keep their positions. Pointer hover over
-an active indicator still triggers the native reveal of its inactive siblings.
-That is native behaviour and is left unchanged.
+idle. The slot is never narrower than its content: it opens at once, so an
+active indicator shows in its own space from the first frame (the native
+button's own 140 ms opacity fade is its only entrance), never clipped and
+never over a neighbour. Only closing animates (160 ms, `OutCubic`, through
+`Style.duration`, so zero with animations off). The emptied space shrinks
+while nothing is drawn in it. A shrink interrupted by a new state continues
+from the drawn width. The island is anchored on the right, so it grows and
+shrinks on its left. Bluetooth, Wi-Fi, Audio, the Control Center and Battery
+keep their positions. Opening and closing are measured from the island's
+drawn width, which is also the width that the media budget and the clock's
+room are computed from. Contraction therefore relaxes a width-constrained
+media island monotonically over 160 ms. With a crowded right side, the clock
+can drop its weekday or date while the media island takes its standard
+200 ms to yield to a newly shown indicator. Any hosted widget that grows has
+the same effect.
 
-**Limitation.** The inactive Passwordless sudo glyph's native action (opening
-the grant prompt) is only reachable through the native reveal. With the
-Control Center enabled it is reachable while another indicator in the instance
-is active, from the CLI (`omarchy-sudo-passwordless`), or with `alwaysShow: true`
-or the Control Center disabled. The Control Center has no equivalent action.
-Recording and reminders have equivalents in the Control Center's Quick
-Settings.
+Hovering an active indicator still triggers the native reveal of its inactive
+siblings, which is native behaviour. The slot follows it like any other width
+change: it opens at once and closes after the pointer leaves. The revealed
+glyphs are the inactive Passwordless sudo (grant prompt), Reminder (also in
+the Control Center) and Screen recording (also in the Control Center and the
+capture menu) glyphs. That hover growth is not driven by a state change. It
+cannot be turned off through a supported setting without changing private
+native children, so it is left as is.
+
+**Passwordless sudo grant.** The inactive glyph's action
+(`omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless`)
+is also the native Omarchy menu entry *Setup → Security → Passwordless Sudo*
+(`setup.security.passwordless-sudo`, unconditional). That remains the
+graphical route while no indicator is active. It is less discoverable than the
+hover reveal, and the Control Center deliberately has no grant action.
+`alwaysShow: true` or disabling the Control Center restores the bar glyph.
+The active warning and its native revoke click are unchanged.
 
 With the Control Center disabled, all of the above is off. The native
 inventory, the idle hover strip and the configured order are restored.

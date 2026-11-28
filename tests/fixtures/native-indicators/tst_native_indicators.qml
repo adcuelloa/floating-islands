@@ -329,11 +329,11 @@ Item {
     // Evidence only: one frame of a transition, saved without waiting so the
     // animation keeps its pace.
     property int pendingFrames: 0
-    function frame(n) {
+    function frame(label, n) {
       if (Native.FixtureConfig.evidence === "") return
       pendingFrames++
       barPreview.grabToImage(function(result) {
-        result.saveToFile(Native.FixtureConfig.evidence + "/cc82-expand-frame-" + String(n).padStart(2, "0") + ".png")
+        result.saveToFile(Native.FixtureConfig.evidence + "/cc821-" + label + "-" + String(n).padStart(2, "0") + ".png")
         pendingFrames--
       })
     }
@@ -562,6 +562,102 @@ Item {
 
     function controlX() { return island.controlItem.mapToItem(barPreview, 0, 0).x }
 
+    function sceneRect(item) {
+      const p = item.mapToItem(barPreview, 0, 0)
+      return { x: p.x, y: p.y, width: item.width, height: item.height }
+    }
+
+    function visibleGlyphs(widget) {
+      const out = []
+      function walk(item) {
+        if (item.moduleName && item.indicatorBlock && item.visible && item.width > 0 && item.opacity > 0
+            && (item.indicatorBlock === "active" || !item.concealed)) out.push(item)
+        for (const child of item.children) walk(child)
+      }
+      walk(widget)
+      return out
+    }
+
+    // On every rendered frame for `ms`: each indicator glyph lies inside its
+    // slot and the island, overlaps no neighbouring widget, the slot is
+    // never narrower than its content, and the permanent controls hold
+    // still. Returns the slot widths seen.
+    function watchFrames(label, ms) {
+      const widget = nativeWidget(0)
+      const neighbours = hosting.itemsFor("fixture.sibling").concat(hosting.itemsFor("omarchy.bluetooth"))
+        .filter(function(item) { return item.mapToItem(barPreview, 0, 0) !== null && item.width > 0 })
+      let row = widget
+      while (row && row.objectName !== "hostedSlot") row = row.parent
+      const cell = row
+      row = row.parent
+      const anchor = controlX()
+      const widths = []
+      const until = Date.now() + ms
+      let n = 0
+      while (Date.now() < until) {
+        waitForRendering(barPreview, 50)
+        waitForItemPolished(row)
+        n++
+        widths.push(cell.width)
+        verify(cell.width + 0.01 >= cell.gap + cell.contentWidth + cell.trailingGap, label + ": slot narrower than content")
+        compare(controlX(), anchor, label + ": control moved")
+        const islandRect = sceneRect(island)
+        const slotRect = sceneRect(cell)
+        for (const glyph of visibleGlyphs(widget)) {
+          const g = sceneRect(glyph)
+          verify(g.x >= slotRect.x - 0.5 && g.x + g.width <= slotRect.x + slotRect.width + 0.5,
+            label + ": " + glyph.moduleName + " outside its slot")
+          verify(g.x >= islandRect.x && g.x + g.width <= islandRect.x + islandRect.width,
+            label + ": " + glyph.moduleName + " outside the island")
+          for (const other of neighbours) {
+            const o = sceneRect(other)
+            verify(g.x + g.width <= o.x + 0.5 || o.x + o.width <= g.x + 0.5,
+              label + ": " + glyph.moduleName + " overlaps a neighbour")
+          }
+        }
+        frame(label, n)
+      }
+      return widths
+    }
+
+    // Hovering an active indicator lets the native widget reveal its
+    // inactive siblings. That growth is hover-driven, not a state change; it
+    // must stay within its slot, keep the pointer on the hovered glyph, and
+    // close (animated) without reopening once the pointer leaves.
+    function test_dynamicActiveHoverReveal() {
+      const idle = enterDynamic()
+      Commons.Style.reduceMotion = false
+      const widget = nativeWidget(0)
+      widget.refresh()
+      settle(true, false)
+      tryCompare(widget, "activeIndicatorIds", ["ScreenRecording"])
+      settle(true, false)
+      tryCompare(island, "implicitWidth", idle + activeSlot)
+      const recording = activeButton(widget, "ScreenRecording")
+      const before = sceneRect(recording)
+      mouseMove(barPreview, before.x + before.width / 2, before.y + before.height / 2)
+      tryCompare(widget, "revealInactiveIndicators", true)
+      tryVerify(function() { return widget.implicitWidth > testTheme.m.statusSlot })
+      tryVerify(function() { return visibleGlyphs(widget).length === 3 })
+      const revealed = visibleGlyphs(widget).map(function(g) { return g.moduleName + ":" + g.indicatorBlock }).sort()
+      compare(revealed, ["PasswordlessSudo:inactive", "Reminder:inactive", "ScreenRecording:active"],
+        "the native reveal shows the inactive sudo grant and reminder glyphs")
+      watchFrames("hover-reveal", 200)
+      fuzzyCompare(sceneRect(recording).x, before.x, 0.5)
+      compare(widget.revealInactiveIndicators, true, "the pointer stays on the hovered glyph")
+      save(barPreview, "cc821-07-active-hover-reveal-synthetic")
+      // The revealed sudo glyph routes to the native grant prompt; its
+      // tooltip is the native one. (Not clicked: the fixture records it.)
+      const sudo = visibleGlyphs(widget).filter(function(g) { return g.moduleName === "PasswordlessSudo" })[0]
+      compare(sudo.tooltipText, "bar.passwordlessSudo")
+      mouseMove(scene, 4, 4)
+      tryCompare(widget, "revealInactiveIndicators", false)
+      watchFrames("hover-close", 260)
+      tryCompare(island, "implicitWidth", idle + activeSlot)
+      wait(200)
+      compare(widget.revealInactiveIndicators, false, "no reopening once the pointer left")
+    }
+
     function test_dynamicIdleTakesNoRoomAndNoHover() {
       enterDynamic()
       const widget = nativeWidget(0)
@@ -598,34 +694,14 @@ Item {
       tryCompare(widget, "activeIndicatorIds", ["ScreenRecording"])
       // The active copy probes the native status once more when it loads.
       settle(true, false)
-      // The glyph is laid out at its final size and place at once, while
-      // the slot opens over the next frames. Its opacity is the native
-      // button's own short fade.
+      // The slot opens at once: the glyph is drawn whole, in its own space,
+      // from the first frame. Its opacity is the native button's short fade.
       const recording = activeButton(widget, "ScreenRecording")
       verify(recording !== null)
       tryVerify(function() { return slotOf("omarchy.indicators").width === testTheme.m.statusSlot })
       const final = activeSlot
-      verify(slotOf("omarchy.indicators").drawnWidth < final, "the slot animates open")
-      // Sampled once the island's row has placed its slots for the frame,
-      // as the user sees them.
-      let row = recording
-      while (row && row.objectName !== "hostedSlot") row = row.parent
-      row = row.parent
-      const positions = []
-      const widths = []
-      while (slotOf("omarchy.indicators").drawnWidth < final && positions.length < 60) {
-        waitForRendering(barPreview, 100)
-        waitForItemPolished(row)
-        positions.push(recording.mapToItem(barPreview, 0, 0).x)
-        widths.push(slotOf("omarchy.indicators").drawnWidth)
-        frame(positions.length)
-      }
-      verify(widths.some(function(w) { return w > 0 && w < final }), "intermediate frames: " + widths)
-      tryVerify(function() { return slotOf("omarchy.indicators").drawnWidth === final }, 1000)
-      tryVerify(function() { return pendingFrames === 0 }, 5000)
-      waitForItemPolished(row)
-      const settled = recording.mapToItem(barPreview, 0, 0).x
-      for (const x of positions) fuzzyCompare(x, settled, 0.5)
+      compare(slotOf("omarchy.indicators").drawnWidth, final, "opens at once, never narrower than its content")
+      watchFrames("expand", 260)
       tryCompare(recording, "opacity", 1)
       tryCompare(island, "implicitWidth", idle + final)
       // Permanent controls on the right never moved; the island grew left.
@@ -661,6 +737,7 @@ Item {
         verify(left >= 0 && left + glyph.width <= island.width, name + " inside the island")
       }
       compare(controlX(), anchor)
+      watchFrames("multiple", 200)
       save(barPreview, "cc82-03-multiple-synthetic")
 
       // Contraction back to zero width, through the shorter animation.
@@ -669,10 +746,12 @@ Item {
       settle(false, false)
       tryCompare(widget, "implicitWidth", 0)
       verify(slotOf("omarchy.indicators").drawnWidth > 0, "the slot closes over a few frames")
-      save(barPreview, "cc82-04-contracting-synthetic")
+      const closing = watchFrames("contract", 260)
+      verify(closing.some(function(w) { return w > 0 && w < final }), "intermediate closing frames: " + closing)
       tryVerify(function() { return slotOf("omarchy.indicators").drawnWidth === 0 }, 1000)
       tryCompare(island, "implicitWidth", idle)
       compare(controlX(), anchor)
+      tryVerify(function() { return pendingFrames === 0 }, 5000)
     }
 
     function test_dynamicRapidChangesSettle() {

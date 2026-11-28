@@ -95,10 +95,10 @@ native shell:
 - **Status bar (Control Center enabled)**: macOS-like. Status appears only
   while it needs attention, before the permanent utilities
   (`Bluetooth, Wi-Fi, Audio, [Displays], Control Center, Battery`). Separate
-  groups with spacing, not dividers. Animate content-driven slot width only,
-  through `theme.expand` / `theme.contract`, never the native glyph. Never
-  delay, fade or clip a critical indicator to make a transition look
-  smoother.
+  groups with spacing, not dividers. A slot is never narrower than its
+  content: it opens at once and only the emptied space animates closed
+  (`theme.contract`). Never delay, fade, clip or overlap a critical
+  indicator to make a transition look smoother.
 
 ## 5. Responsive Geometry & Accessibility
 

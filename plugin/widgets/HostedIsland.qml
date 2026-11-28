@@ -169,29 +169,48 @@ Island {
       anchors.verticalCenter: parent ? parent.verticalCenter : undefined
       // Never hidden: `shown` reads the widget's effective visibility, which a
       // hidden cell would force to false. An absent widget takes no width.
-      width: gap + contentWidth + trailingGap
+      // The slot is never narrower than its content: it opens at once, so a
+      // newly active indicator is drawn whole, in its own space, from the
+      // first frame (its short opacity fade is the native button's own).
+      // Only closing animates: the island is anchored by its right edge, so
+      // the emptied space shrinks toward it while nothing is drawn there. A
+      // shrink interrupted by a new state continues from the drawn width,
+      // never below the new content. With animations off, it is immediate.
+      readonly property real targetWidth: gap + contentWidth + trailingGap
+      property real settledTarget: 0
+      property real shrinkExtra: 0
+      width: targetWidth + shrinkExtra
       implicitWidth: contentWidth
       height: root.theme.m.islandHeight - 2 * root.theme.m.buttonInset
 
-      // The island is anchored by its right edge, so the slot grows to the
-      // left. Only the width animates: the widget's own content is laid out at
-      // its final size and place at once, so a newly active indicator is never
-      // clipped or moved while the slot opens (its short opacity fade is the
-      // native button's own). No animation while the width holds.
-      Behavior on width {
-        id: widthBehavior
-        enabled: root.dynamicIndicators && cell.indicator && root.theme.expand > 0
-        NumberAnimation {
-          duration: widthBehavior.targetValue > cell.width ? root.theme.expand : root.theme.contract
-          easing.type: Easing.OutCubic
+      Component.onCompleted: settledTarget = targetWidth
+      onTargetWidthChanged: {
+        const drawn = settledTarget + shrinkExtra
+        settledTarget = targetWidth
+        shrink.stop()
+        const extra = drawn - targetWidth
+        if (root.dynamicIndicators && indicator && root.theme.contract > 0 && extra > 0.5) {
+          shrinkExtra = extra
+          shrink.start()
+        } else {
+          shrinkExtra = 0
         }
+      }
+
+      NumberAnimation {
+        id: shrink
+        target: cell
+        property: "shrinkExtra"
+        to: 0
+        duration: root.theme.contract
+        easing.type: Easing.OutCubic
       }
 
       Item {
         id: contentBox
 
-        // Against the slot's right edge at the final width; it equals gap
-        // whenever the slot is not animating.
+        // Against the slot's right edge; it equals gap whenever the slot is
+        // not closing, and is never less than gap.
         x: cell.width - cell.trailingGap - cell.contentWidth
         width: cell.contentWidth
         height: parent.height
