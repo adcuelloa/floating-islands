@@ -361,12 +361,20 @@ Column {
         width: parent.width - radioToggle.width - (scanButton.visible ? scanButton.width + parent.spacing : 0) - parent.spacing
         spacing: Math.round(2 * root.s)
 
+        readonly property bool hasDeviceTitle: root.status === "connected" && !!root.provider && !!root.provider.detail
+        readonly property string secondaryStatus: hasDeviceTitle
+          ? (root.scanning
+            ? (root.strings.t("controlCenter.connected") + " · " + root.strings.t("controlCenter.bluetooth.scanning"))
+            : root.strings.t("controlCenter.connected"))
+          : (root.on && root.scanning ? root.strings.t("controlCenter.bluetooth.scanning") : "")
+
         Text {
+          objectName: "bluetoothPagePrimary"
           width: parent.width
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: root.strings.t("controlCenter.bluetooth")
-          color: root.theme.foreground
+          text: parent.hasDeviceTitle ? String(root.provider.detail) : root.statusText
+          color: root.status === "failed" || root.status === "blocked" ? root.theme.dangerText : root.theme.foreground
           font.family: root.theme.textFamily
           font.pixelSize: Math.round(13 * root.theme.fontScale)
           font.weight: Font.DemiBold
@@ -374,12 +382,12 @@ Column {
 
         Text {
           objectName: "bluetoothPageStatus"
+          visible: parent.secondaryStatus !== ""
           width: parent.width
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: root.statusText
-          color: root.status === "failed" || root.status === "blocked" ? root.theme.dangerText
-            : (root.status === "connected" ? root.theme.accent : root.theme.secondaryText)
+          text: parent.secondaryStatus
+          color: parent.hasDeviceTitle ? root.theme.accent : root.theme.secondaryText
           font.family: root.theme.textFamily
           font.pixelSize: Math.round(11 * root.theme.fontScale)
         }

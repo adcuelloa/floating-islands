@@ -27,8 +27,8 @@ Item {
   property alias contentSpacing: contentRow.spacing
   default property alias content: contentRow.data
 
-  readonly property bool hovered: pointer.containsMouse
-  readonly property bool pressed: pointer.pressed
+  readonly property bool hovered: root.enabled && pointer.containsMouse
+  readonly property bool pressed: root.enabled && pointer.pressed
 
   signal clicked(int button)
   signal wheelMoved(real delta)
@@ -54,7 +54,7 @@ Item {
   Rectangle {
     objectName: "focusRing"
     anchors.fill: parent
-    radius: root.theme.m.buttonRadius
+    radius: root.radius
     color: "transparent"
     border.width: Math.max(1, Math.round(1.5 * root.theme.m.scale))
     border.color: root.theme.accent
@@ -76,9 +76,9 @@ Item {
     anchors.bottomMargin: -root.reachBottom
     anchors.leftMargin: -root.reachSide
     anchors.rightMargin: -root.reachSide
-    hoverEnabled: true
+    hoverEnabled: root.enabled
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-    cursorShape: Qt.PointingHandCursor
+    cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
 
     onClicked: function(mouse) { root.clicked(mouse.button) }
     onWheel: function(wheel) { root.wheelMoved(wheel.angleDelta.y) }

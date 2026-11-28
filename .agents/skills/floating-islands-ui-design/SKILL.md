@@ -81,12 +81,12 @@ native shell:
 - **Optical balance**: Avoid empty vertical gaps, orphan buttons, or mixed
   alignments (e.g., centered grid items above an unseparated left-aligned
   control without a divider or spacing cue).
-- **Avoid redundant headings**: Omit outer titles that merely repeat the
-  trigger's purpose when context and navigation are already clear (for example,
-  standalone popout panels anchored to an obvious bar trigger). Retain compact
-  Back + page-title headers inside multi-page drill-down panels (such as
-  Control Center subpages), and preserve meaningful section labels and
-  `Accessible.name` metadata.
+- **Consistent panel headings & navigation**:
+  - Keep standalone Floating Islands panels (Control Center main, standalone Battery & Power, Calendar) **headerless** — open directly into the primary functional hero or content without an outer title that repeats the trigger's purpose.
+  - Preserve the **compact page-level header** (`Back` button + page title) consistently across all Control Center subpages (`Wi-Fi`, `Bluetooth`, `Audio`, `Displays`, `Battery & Power`, `All panels`) with uniform spacing and typography; do **not** integrate Back navigation into individual content cards.
+  - **Never duplicate the page title inside subpage content** (for example, Wi-Fi and Bluetooth hero cards show meaningful live status, connected network/device info, or radio state rather than repeating "Wi-Fi" or "Bluetooth").
+  - Preserve informative section labels, `Accessible.name`/`Accessible.Heading` metadata, keyboard focus order, and focus return to the originating dashboard control.
+  - Never modify hosted native Omarchy panels solely for visual consistency.
 
 ## 5. Responsive Geometry & Accessibility
 

@@ -215,12 +215,20 @@ Column {
         width: Math.max(0, parent.width - radioToggle.width - parent.spacing)
         spacing: Math.round(2 * root.s)
 
+        readonly property bool hasNetworkTitle: root.status === "connected" && !!root.provider && !!root.provider.detail
+        readonly property string secondaryStatus: hasNetworkTitle
+          ? (root.scanning
+            ? (root.strings.t("controlCenter.connected") + " · " + root.strings.t("controlCenter.wifi.scanning"))
+            : root.strings.t("controlCenter.connected"))
+          : (root.on && root.scanning ? root.strings.t("controlCenter.wifi.scanning") : "")
+
         Text {
+          objectName: "wifiPagePrimary"
           width: parent.width
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: root.strings.t("controlCenter.wifi")
-          color: root.theme.foreground
+          text: parent.hasNetworkTitle ? String(root.provider.detail) : root.statusText
+          color: root.status === "failed" ? root.theme.dangerText : root.theme.foreground
           font.family: root.theme.textFamily
           font.pixelSize: Math.round(14 * root.theme.fontScale)
           font.weight: Font.DemiBold
@@ -228,11 +236,12 @@ Column {
 
         Text {
           objectName: "wifiPageStatus"
+          visible: parent.secondaryStatus !== ""
           width: parent.width
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: root.statusText
-          color: root.status === "failed" ? root.theme.dangerText : root.theme.secondaryText
+          text: parent.secondaryStatus
+          color: parent.hasNetworkTitle ? root.theme.accent : root.theme.secondaryText
           font.family: root.theme.textFamily
           font.pixelSize: Math.round(12 * root.theme.fontScale)
         }

@@ -184,5 +184,8 @@
   "controlCenter.displays.lessOptions": "Fewer options",
   "controlCenter.displays.modeNativeHint": "Switching between Extend, Mirror, and Single opens native Display settings.",
   "controlCenter.displays.dockedScaleConflict": "Changing built-in display scale while docked conflicts with native clamshell sync. Use All display settings instead.",
+  "controlCenter.displays.layoutHint": "Drag or press Ctrl+Arrows to arrange · Right-click or R to rotate.",
+  "controlCenter.displays.rotateHint": "Right-click or press R to rotate.",
+  "controlCenter.displays.dismissError": "Dismiss message",
   "controlCenter.tileTooltip": "%1 · %2"
 }

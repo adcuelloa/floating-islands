@@ -31,6 +31,10 @@ LOCK_PID_FILE="$TX_ROOT/tx.lock.pid"
 ACTIVE_FILE="$TX_ROOT/active"
 CMD_TIMEOUT="${DISPLAY_TX_CMD_TIMEOUT:-5}"
 LOCK_WAIT="${DISPLAY_TX_LOCK_WAIT:-5}"
+READBACK_SETTLE_MS="${DISPLAY_TX_READBACK_SETTLE_MS:-3000}"
+READBACK_POLL_MS="${DISPLAY_TX_READBACK_POLL_MS:-100}"
+[[ $READBACK_SETTLE_MS =~ ^[0-9]+$ ]] || READBACK_SETTLE_MS=3000
+[[ $READBACK_POLL_MS =~ ^[0-9]+$ && $READBACK_POLL_MS -ge 10 ]] || READBACK_POLL_MS=100
 
 die_json() {
   local code="$1"
@@ -99,6 +103,33 @@ run_hyprctl() {
   else
     run_cmd "$CMD_TIMEOUT" hyprctl "$@"
   fi
+}
+
+# Run hyprctl with a caller-provided timeout bounded by CMD_TIMEOUT.
+run_hyprctl_budget() {
+  local budget_secs="$1"
+  shift
+  (( budget_secs < 1 )) && budget_secs=1
+  (( budget_secs > CMD_TIMEOUT )) && budget_secs="$CMD_TIMEOUT"
+  local sig="${CAPTURED_HYPR_SIG:-${HYPRLAND_INSTANCE_SIGNATURE:-}}"
+  local rdir="${CAPTURED_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-}}"
+  if [[ -n $sig && -n $rdir ]]; then
+    XDG_RUNTIME_DIR="$rdir" HYPRLAND_INSTANCE_SIGNATURE="$sig" run_cmd "$budget_secs" hyprctl "$@"
+  else
+    run_cmd "$budget_secs" hyprctl "$@"
+  fi
+}
+
+now_ms() {
+  date +%s%3N
+}
+
+sleep_ms() {
+  local ms="$1"
+  (( ms <= 0 )) && return 0
+  local secs=$(( ms / 1000 ))
+  local rem=$(( ms % 1000 ))
+  sleep "$(printf '%d.%03d' "$secs" "$rem")"
 }
 
 proc_starttime() {
@@ -314,10 +345,9 @@ apply_monitors_json() {
   return 0
 }
 
-verify_readback() {
+verify_readback_json() {
   local targets_json="$1"
-  local live_json
-  live_json=$(run_hyprctl monitors all -j 2>/dev/null) || return 1
+  local live_json="$2"
 
   jq -e --argjson targets "$targets_json" '
     . as $live
@@ -333,6 +363,86 @@ verify_readback() {
         and ($m.y == $t.y)
       )
   ' <<<"$live_json" >/dev/null 2>&1
+}
+
+verify_readback() {
+  local targets_json="$1"
+  local live_json
+  live_json=$(run_hyprctl monitors all -j 2>/dev/null) || return 1
+  verify_readback_json "$targets_json" "$live_json"
+}
+
+# Bounded settling readback for asynchronous Hyprland/Aquamarine mode commits.
+# Uses one overall time budget (capped by deadline_epoch when > 0), preserves
+# strict readback predicates, and aborts immediately on command failure, session
+# mismatch, or topology changes (missing/disabled target or mirrored output).
+# Returns: 0 = verified, 1 = mismatch/settle budget exhausted,
+#          2 = authoritative deadline exhausted, 3 = command/session failure,
+#          4 = topology change.
+verify_readback_settled() {
+  local targets_json="$1"
+  local budget_ms="${2:-$READBACK_SETTLE_MS}"
+  local deadline_epoch="${3:-0}"
+
+  local start_ms end_ms tx_end_ms cur_ms rem_ms rem_s sleep_for live_json
+  local attempts=0
+  start_ms=$(now_ms)
+  end_ms=$(( start_ms + budget_ms ))
+  if [[ $deadline_epoch =~ ^[0-9]+$ ]] && (( deadline_epoch > 0 )); then
+    tx_end_ms=$(( deadline_epoch * 1000 ))
+    (( tx_end_ms < end_ms )) && end_ms=$tx_end_ms
+  fi
+
+  while true; do
+    if [[ -n ${CAPTURED_HYPR_SIG:-} && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} && $CAPTURED_HYPR_SIG != "$HYPRLAND_INSTANCE_SIGNATURE" ]]; then
+      return 3
+    fi
+
+    cur_ms=$(now_ms)
+    if [[ $deadline_epoch =~ ^[0-9]+$ ]] && (( deadline_epoch > 0 && cur_ms >= deadline_epoch * 1000 )); then
+      return 2
+    fi
+
+    rem_ms=$(( end_ms - cur_ms ))
+    if (( attempts > 0 && rem_ms <= 0 )); then
+      return 1
+    fi
+
+    rem_s=$(( (rem_ms > 0 ? rem_ms : 1000) ))
+    rem_s=$(( (rem_s + 999) / 1000 ))
+    live_json=$(run_hyprctl_budget "$rem_s" monitors all -j 2>/dev/null) || return 3
+    jq -e 'type == "array"' <<<"$live_json" >/dev/null 2>&1 || return 3
+
+    # Distinguish topology drift (disconnected/disabled target or mirrored output)
+    # from transient pre-commit state: abort immediately rather than waiting.
+    if ! jq -e --argjson targets "$targets_json" '
+      . as $live
+      | (any($live[]; .disabled != true and ((.mirrorOf // "none") != "none")) | not)
+      and all($targets[]; . as $t
+        | any($live[]; .name == $t.name and .disabled != true and ((.mirrorOf // "none") == "none"))
+      )
+    ' <<<"$live_json" >/dev/null 2>&1; then
+      return 4
+    fi
+
+    if verify_readback_json "$targets_json" "$live_json"; then
+      return 0
+    fi
+
+    attempts=$(( attempts + 1 ))
+    cur_ms=$(now_ms)
+    if [[ $deadline_epoch =~ ^[0-9]+$ ]] && (( deadline_epoch > 0 && cur_ms >= deadline_epoch * 1000 )); then
+      return 2
+    fi
+    rem_ms=$(( end_ms - cur_ms ))
+    if (( rem_ms <= 0 )); then
+      return 1
+    fi
+
+    sleep_for=$READBACK_POLL_MS
+    (( rem_ms < sleep_for )) && sleep_for=$rem_ms
+    sleep_ms "$sleep_for"
+  done
 }
 
 build_pre_targets_from_live() {
@@ -483,10 +593,10 @@ do_revert_locked() {
   if [[ -z $live_now ]] || ! apply_monitors_json "$pre_targets" "$live_now"; then
     revert_ok=0
   else
-    # Verify readback for still-connected pre-targets.
+    # Verify readback for still-connected pre-targets using bounded settling.
     local connected_pre
     connected_pre=$(jq -c --argjson live "$live_now" '[.[] | select(.name as $n | any($live[]; .name == $n and .disabled != true))]' <<<"$pre_targets")
-    if (( $(jq 'length' <<<"$connected_pre") > 0 )) && ! verify_readback "$connected_pre"; then
+    if (( $(jq 'length' <<<"$connected_pre") > 0 )) && ! verify_readback_settled "$connected_pre" "$READBACK_SETTLE_MS" 0; then
       revert_ok=0
     fi
   fi
@@ -652,12 +762,45 @@ cmd_apply() {
     die_json "watchdog-arm-failed" "Failed to arm independent rollback watchdog; aborted without mutating displays"
   fi
 
-  # Apply live changes; immediately revert on partial apply or readback mismatch.
-  if ! apply_monitors_json "$targets_json" "$live_pre" || ! verify_readback "$targets_json"; then
+  # Apply live changes; immediately revert on apply failure, topology drift,
+  # readback mismatch, or deadline exhaustion during settling.
+  local apply_ok=1 rb_rc=0
+  if ! apply_monitors_json "$targets_json" "$live_pre"; then
+    apply_ok=0
+  else
+    verify_readback_settled "$targets_json" "$READBACK_SETTLE_MS" "$deadline" || rb_rc=$?
+    if (( rb_rc != 0 )); then
+      apply_ok=0
+    fi
+  fi
+
+  if (( apply_ok == 0 )); then
     local revert_msg=""
+    if (( rb_rc == 2 )) || (( $(date +%s) >= deadline )); then
+      local tmp_exp
+      tmp_exp=$(mktemp "$tx_dir/state.XXXXXX")
+      jq '.status = "expired"' "$tx_dir/state.json" >"$tmp_exp"
+      mv "$tmp_exp" "$tx_dir/state.json"
+      revert_msg=$(do_revert_locked "$tx_id" "expired") || true
+      jq -cn --arg txId "$tx_id" --arg revert "$revert_msg" \
+        '{ok:false, code:"tx-expired", message:"Confirmation deadline expired during display apply; reverted displays", txId:$txId, revert:$revert}'
+      exit 1
+    fi
     revert_msg=$(do_revert_locked "$tx_id" "apply-failed") || true
     jq -cn --arg txId "$tx_id" --arg revert "$revert_msg" \
       '{ok:false, code:"apply-failed-reverted", message:"Live apply or readback verification failed; previous layout restored", txId:$txId, revert:$revert}'
+    exit 1
+  fi
+
+  # Final authoritative deadline check before advertising pending_confirm.
+  if (( $(date +%s) >= deadline )); then
+    local tmp_exp revert_msg=""
+    tmp_exp=$(mktemp "$tx_dir/state.XXXXXX")
+    jq '.status = "expired"' "$tx_dir/state.json" >"$tmp_exp"
+    mv "$tmp_exp" "$tx_dir/state.json"
+    revert_msg=$(do_revert_locked "$tx_id" "expired") || true
+    jq -cn --arg txId "$tx_id" --arg revert "$revert_msg" \
+      '{ok:false, code:"tx-expired", message:"Confirmation deadline expired; reverted displays", txId:$txId, revert:$revert}'
     exit 1
   fi
 

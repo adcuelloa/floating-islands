@@ -378,6 +378,10 @@ FocusScope {
   Keys.onPressed: function(event) {
     var mirrored = LayoutMirroring.enabled
     if (event.key === Qt.Key_Escape) {
+      if (root.page === "displays" && displaysPage.handleEscape()) {
+        event.accepted = true
+        return
+      }
       if (root.page === "displays" && displaysPage.txPendingConfirm) {
         displaysPage.revertPending()
         event.accepted = true
@@ -387,6 +391,23 @@ FocusScope {
       else root.closeRequested()
       event.accepted = true
       return
+    }
+    if (root.page === "displays" && displaysPage.rotateMenuOpen) {
+      if (displaysPage.handleRotateMenuKey(event)) {
+        root.keyboardShown = true
+        event.accepted = true
+        return
+      }
+    }
+    if (root.page === "displays"
+        && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+        && (event.key === Qt.Key_R || event.text === "r" || event.text === "R")
+        && !displaysPage.rotateMenuOpen) {
+      if (displaysPage.openRotateMenuForSelected()) {
+        root.keyboardShown = true
+        event.accepted = true
+        return
+      }
     }
     var direction = ""
     if (event.key === Qt.Key_Left) direction = mirrored ? "right" : "left"

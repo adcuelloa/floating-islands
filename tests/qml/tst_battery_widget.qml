@@ -253,6 +253,32 @@ Item {
       compare(batteryBtn.tooltipText, "Battery · 14% · Low battery · 22m")
     }
 
+    function test_batteryGlyphFillGeometry() {
+      // CC7.9: BatteryGlyph interior fill geometry across percentages (0%, 10%, 50%, 80%, 100%)
+      var fill = find(batteryBtn, "batteryLevelFill")
+      verify(fill !== null)
+      fakePower.batteryInfo = ({ present: true, percent: 80, status: "holding", charging: false, timeSeconds: 0, rateWatts: 0 })
+      wait(10)
+      var w80 = fill.width
+      var h80 = fill.height
+      verify(h80 >= 4, "80% fill height fills inner cavity cleanly at bar size")
+      verify(w80 >= 6, "80% fill width is proportional at bar size")
+
+      fakePower.batteryInfo = ({ present: true, percent: 100, status: "full", charging: false, timeSeconds: 0, rateWatts: 0 })
+      wait(10)
+      var w100 = fill.width
+      verify(w100 > w80, "100% fill is wider than 80% fill")
+      verify(fill.x + w100 <= Math.round(17 * 17 / 24), "100% fill does not overflow inner cavity right stroke")
+
+      fakePower.batteryInfo = ({ present: true, percent: 50, status: "discharging", charging: false, timeSeconds: 3600, rateWatts: 10 })
+      wait(10)
+      verify(fill.width > 0 && fill.width < w80, "50% fill sits between low and 80%")
+
+      fakePower.batteryInfo = ({ present: true, percent: 10, status: "discharging", charging: false, timeSeconds: 600, rateWatts: 10 })
+      wait(10)
+      verify(fill.width >= 2 && fill.width < w80, "10% low fill remains visible without clipping")
+    }
+
     function test_iconOnlyAndPercentageToggle() {
       compare(batteryBtn.showPercentage, false)
       compare(find(batteryBtn, "batteryPercentageLabel").visible, false)

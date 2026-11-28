@@ -62,6 +62,9 @@ Column {
   readonly property bool txBusy: txState === "applying" || txState === "confirming" || txState === "reverting"
   readonly property bool editsLocked: txPendingConfirm || txBusy || txReconciling || txActive || txState === "unknown"
 
+  readonly property color accentHover: Palette.mix(theme.accent, theme.foreground, 0.14)
+  readonly property color accentPressed: Palette.mix(theme.accent, theme.foreground, 0.24)
+
   readonly property int textSizePx: provider && provider.textSizePx > 0 ? Number(provider.textSizePx) : 12
 
   readonly property string displayMode: Displays.displayModeOf(snapshot)
@@ -70,6 +73,125 @@ Column {
   property string customScaleInputText: ""
   property bool moreOptionsOpen: false
   property int _txSeq: 0
+
+  // Transient recoverable error dismissal (critical/unknown errors persist).
+  property int errorDismissMs: 6000
+  property bool txErrorDismissed: false
+  readonly property bool txErrorCritical: txState === "unknown" || txActive
+  readonly property bool txErrorVisible: (txState === "failed" || txState === "unknown")
+    && txError !== ""
+    && (txErrorCritical || !txErrorDismissed)
+
+  // Contextual draft-only rotation menu (right-click tile or press R).
+  property string rotateMenuName: ""
+  property int rotateMenuIndex: 0
+  property real rotateMenuX: 0
+  property real rotateMenuY: 0
+  readonly property bool rotateMenuOpen: rotateMenuName !== ""
+
+  function syncTxErrorFeedback() {
+    if (root.txErrorCritical) {
+      txErrorTimer.stop()
+      root.txErrorDismissed = false
+      return
+    }
+    if (root.txState === "failed" && root.txError !== "") {
+      root.txErrorDismissed = false
+      txErrorTimer.restart()
+    } else {
+      txErrorTimer.stop()
+      root.txErrorDismissed = false
+    }
+  }
+
+  function dismissTxError() {
+    if (root.txErrorCritical) return false
+    txErrorTimer.stop()
+    root.txErrorDismissed = true
+    return true
+  }
+
+  function displayByName(name) {
+    let list = root.snapshot.displays
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].name === name) return list[i]
+    }
+    return null
+  }
+
+  function openRotateMenu(name, anchorItem, localX, localY) {
+    if (root.editsLocked || !name) return false
+    let d = root.displayByName(name)
+    if (!d || !d.enabled) return false
+    root.selectDisplay(name)
+    let pt = anchorItem ? anchorItem.mapToItem(arrangementCanvas, localX, localY) : ({ x: arrangementCanvas.width / 2, y: arrangementCanvas.height / 2 })
+    root.rotateMenuName = name
+    root.rotateMenuIndex = Math.max(0, Math.min(3, Math.round((Number(d.rotation) || 0) / 90) % 4))
+    root.rotateMenuX = pt.x
+    root.rotateMenuY = pt.y
+    return true
+  }
+
+  function openRotateMenuForSelected() {
+    if (root.editsLocked || !root.selectedDisplay || !root.selectedDisplay.enabled) return false
+    return root.openRotateMenu(
+      root.selectedDisplay.name,
+      arrangementCanvas,
+      arrangementCanvas.width / 2,
+      arrangementCanvas.height / 2
+    )
+  }
+
+  function closeRotateMenu() {
+    root.rotateMenuName = ""
+  }
+
+  function applyRotateMenu(degrees) {
+    if (root.editsLocked || root.rotateMenuName === "") return false
+    let targetName = root.rotateMenuName
+    root.closeRotateMenu()
+    if (root.effectiveSelectedName !== targetName) root.selectDisplay(targetName)
+    root.editSelected({ rotation: Number(degrees) || 0 })
+    return true
+  }
+
+  function handleEscape() {
+    if (root.rotateMenuOpen) {
+      root.closeRotateMenu()
+      return true
+    }
+    return false
+  }
+
+  function handleRotateMenuKey(event) {
+    if (!root.rotateMenuOpen) return false
+    if (event.key === Qt.Key_Escape) {
+      root.closeRotateMenu()
+      return true
+    }
+    if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
+      root.rotateMenuIndex = Math.max(0, root.rotateMenuIndex - 1)
+      return true
+    }
+    if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
+      root.rotateMenuIndex = Math.min(3, root.rotateMenuIndex + 1)
+      return true
+    }
+    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+      root.applyRotateMenu(root.rotateMenuIndex * 90)
+      return true
+    }
+    return false
+  }
+
+  Timer {
+    id: txErrorTimer
+    interval: Math.max(50, root.errorDismissMs)
+    repeat: false
+    onTriggered: {
+      if (!root.txErrorCritical) root.txErrorDismissed = true
+    }
+  }
 
   function fmt1(tmpl, val) {
     let s = String(tmpl || "")
@@ -97,9 +219,17 @@ Column {
     if (txState === "idle" && draftRawDisplays !== null && !Displays.draftHasChanges(appliedSnapshot.displays, snapshot.displays)) {
       draftRawDisplays = null
     }
+    if (editsLocked) closeRotateMenu()
+    syncTxErrorFeedback()
+  }
+  onTxErrorChanged: syncTxErrorFeedback()
+  onTxActiveChanged: {
+    if (editsLocked) closeRotateMenu()
+    syncTxErrorFeedback()
   }
 
   function resetDraft() {
+    root.closeRotateMenu()
     root.draftRawDisplays = null
     root.customScaleOpen = false
     root.customScaleInputText = ""
@@ -124,12 +254,14 @@ Column {
 
   function editSelected(patch) {
     if (root.editsLocked || !root.selectedDisplay || !root.selectedDisplay.enabled) return
+    if (!root.txErrorCritical && root.txErrorVisible) root.dismissTxError()
     let base = root.draftRawDisplays !== null ? root.draftRawDisplays : root.appliedRawDisplays
     root.draftRawDisplays = Displays.updateDraftDisplay(base, root.selectedDisplay.name, patch)
   }
 
   function arrangeSelected(side) {
     if (root.editsLocked || !root.selectedDisplay || !root.layoutEditable) return
+    if (!root.txErrorCritical && root.txErrorVisible) root.dismissTxError()
     let nextRects = Displays.placeDisplay(root.snapshot.layoutRects, root.selectedDisplay.name, side)
     if (!nextRects) return
     let base = root.draftRawDisplays !== null ? root.draftRawDisplays : root.appliedRawDisplays
@@ -138,6 +270,7 @@ Column {
 
   function dropDisplayAt(name, x, y, snap) {
     if (root.editsLocked || !root.layoutEditable) return
+    if (!root.txErrorCritical && root.txErrorVisible) root.dismissTxError()
     let nextRects = Displays.dropDisplay(root.snapshot.layoutRects, name, x, y, snap)
     if (!nextRects) return
     let base = root.draftRawDisplays !== null ? root.draftRawDisplays : root.appliedRawDisplays
@@ -154,6 +287,9 @@ Column {
   function applyDraft() {
     if (root.editsLocked || !root.hasDraftChanges || !root.draftValidation.ok) return false
     if (!root.provider || typeof root.provider.applyTransaction !== "function") return false
+    root.closeRotateMenu()
+    txErrorTimer.stop()
+    root.txErrorDismissed = false
     root._txSeq++
     let txId = "cc72-" + Date.now() + "-" + root._txSeq
     let payload = Displays.buildTransactionPayload(txId, root.appliedSnapshot, root.snapshot, 15)
@@ -163,6 +299,8 @@ Column {
 
   function confirmPending() {
     if (!root.provider || typeof root.provider.confirmTransaction !== "function") return false
+    txErrorTimer.stop()
+    root.txErrorDismissed = false
     let ok = root.provider.confirmTransaction() !== false
     if (ok) root.draftRawDisplays = null
     return ok
@@ -170,6 +308,8 @@ Column {
 
   function revertPending() {
     if (!root.provider || typeof root.provider.revertTransaction !== "function") return false
+    txErrorTimer.stop()
+    root.txErrorDismissed = false
     let ok = root.provider.revertTransaction() !== false
     if (ok) root.draftRawDisplays = null
     return ok
@@ -249,10 +389,14 @@ Column {
           width: (parent.width - parent.spacing) / 2
           theme: root.theme
           restColor: root.theme.accent
+          hoverColor: root.accentHover
+          pressedColor: root.accentPressed
           radius: Math.round(10 * root.s)
+          reachSide: 0
           implicitHeight: Math.round(32 * root.s)
           enabled: root.txPendingConfirm
-          active: activeFocus && root.keyboardShown
+          opacity: enabled ? 1 : 0.55
+          showFocus: activeFocus && root.keyboardShown
           activeFocusOnTab: true
           accessibleName: root.strings.t("controlCenter.displays.keepChanges")
           onClicked: function(button) { if (button === Qt.LeftButton) root.confirmPending() }
@@ -280,10 +424,14 @@ Column {
           width: (parent.width - parent.spacing) / 2
           theme: root.theme
           restColor: root.theme.raised
+          hoverColor: root.theme.hover
+          pressedColor: root.theme.pressed
           radius: Math.round(10 * root.s)
+          reachSide: 0
           implicitHeight: Math.round(32 * root.s)
           enabled: root.txPendingConfirm
-          active: activeFocus && root.keyboardShown
+          opacity: enabled ? 1 : 0.55
+          showFocus: activeFocus && root.keyboardShown
           activeFocusOnTab: true
           accessibleName: root.strings.t("controlCenter.displays.revert")
           onClicked: function(button) { if (button === Qt.LeftButton) root.revertPending() }
@@ -309,29 +457,71 @@ Column {
   }
 
   // Transaction failure / unknown-status feedback banner.
+  // Recoverable errors auto-dismiss after errorDismissMs and can be manually
+  // dismissed; critical/unknown errors remain visible until resolved.
   Rectangle {
     id: txErrorBanner
     objectName: "displaysTxErrorBanner"
-    visible: (root.txState === "failed" || root.txState === "unknown") && root.txError !== ""
+    visible: root.txErrorVisible
     width: parent.width
-    implicitHeight: txErrorText.implicitHeight + Math.round(16 * root.s)
+    implicitHeight: Math.max(txErrorText.implicitHeight, txErrorDismissBtn.visible ? txErrorDismissBtn.implicitHeight : 0) + Math.round(16 * root.s)
     radius: Math.round(12 * root.s)
     color: root.theme.surface
     border.width: 1
     border.color: root.theme.dangerText
 
+    Accessible.role: Accessible.AlertMessage
+    Accessible.name: root.txError
+
     Text {
       id: txErrorText
       anchors.left: parent.left
-      anchors.right: parent.right
+      anchors.right: txErrorDismissBtn.visible ? txErrorDismissBtn.left : parent.right
       anchors.verticalCenter: parent.verticalCenter
-      anchors.margins: Math.round(10 * root.s)
+      anchors.leftMargin: Math.round(10 * root.s)
+      anchors.rightMargin: Math.round(8 * root.s)
       textFormat: Text.PlainText
       wrapMode: Text.WordWrap
       text: root.txError
       color: root.theme.dangerText
       font.family: root.theme.textFamily
       font.pixelSize: Math.round(11.5 * root.theme.fontScale)
+    }
+
+    IslandButton {
+      id: txErrorDismissBtn
+      objectName: "displaysTxErrorDismiss"
+      visible: !root.txErrorCritical
+      anchors.right: parent.right
+      anchors.rightMargin: Math.round(6 * root.s)
+      anchors.verticalCenter: parent.verticalCenter
+      theme: root.theme
+      restColor: "transparent"
+      radius: Math.round(7 * root.s)
+      minimumWidth: Math.round(24 * root.s)
+      horizontalPadding: 0
+      reachSide: 0
+      implicitHeight: Math.round(24 * root.s)
+      showFocus: activeFocus && root.keyboardShown
+      activeFocusOnTab: visible
+      accessibleName: root.strings.t("controlCenter.displays.dismissError")
+      onClicked: function(button) { if (button === Qt.LeftButton) root.dismissTxError() }
+      Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+          root.dismissTxError()
+          event.accepted = true
+        }
+      }
+
+      Text {
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        textFormat: Text.PlainText
+        text: "×"
+        color: root.theme.dangerText
+        font.family: root.theme.textFamily
+        font.pixelSize: Math.round(14 * root.theme.fontScale)
+        font.weight: Font.Medium
+      }
     }
   }
 
@@ -556,6 +746,61 @@ Column {
             Accessible.onPressAction: root.selectDisplay(modelData.name)
 
             Keys.onPressed: function(event) {
+              if (root.rotateMenuOpen) {
+                if (event.key === Qt.Key_Escape) {
+                  root.closeRotateMenu()
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
+                  root.rotateMenuIndex = Math.max(0, root.rotateMenuIndex - 1)
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
+                  root.rotateMenuIndex = Math.min(3, root.rotateMenuIndex + 1)
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                  root.applyRotateMenu(root.rotateMenuIndex * 90)
+                  event.accepted = true
+                  return
+                }
+              }
+              if ((event.modifiers & Qt.ControlModifier) && root.layoutEditable && !root.editsLocked) {
+                if (event.key === Qt.Key_Left || event.key === Qt.Key_H) {
+                  root.selectDisplay(modelData.name)
+                  root.arrangeSelected("left")
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Right || event.key === Qt.Key_L) {
+                  root.selectDisplay(modelData.name)
+                  root.arrangeSelected("right")
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
+                  root.selectDisplay(modelData.name)
+                  root.arrangeSelected("above")
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
+                  root.selectDisplay(modelData.name)
+                  root.arrangeSelected("below")
+                  event.accepted = true
+                  return
+                }
+              }
+              if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+                  && (event.key === Qt.Key_R || event.text === "r" || event.text === "R")
+                  && !root.editsLocked) {
+                root.openRotateMenu(modelData.name, monitorTile, monitorTile.width / 2, monitorTile.height / 2)
+                event.accepted = true
+                return
+              }
               if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 root.selectDisplay(modelData.name)
                 event.accepted = true
@@ -586,7 +831,7 @@ Column {
               radius: Math.round(7 * root.s)
               color: monitorTile.selected
                 ? Palette.mix(root.theme.surface, root.theme.accent, 0.16)
-                : (tilePointer.containsMouse ? root.theme.hover : root.theme.surface)
+                : (!root.editsLocked && tilePointer.containsMouse ? root.theme.hover : root.theme.surface)
               border.width: monitorTile.selected || (monitorTile.activeFocus && root.keyboardShown)
                 ? Math.max(2, Math.round(2 * root.s))
                 : 1
@@ -653,10 +898,18 @@ Column {
               id: tilePointer
               readonly property bool canDrag: root.layoutEditable && !root.editsLocked
               anchors.fill: parent
-              hoverEnabled: true
+              hoverEnabled: !root.editsLocked
+              acceptedButtons: Qt.LeftButton | Qt.RightButton
               preventStealing: canDrag
-              cursorShape: !canDrag ? Qt.PointingHandCursor : (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
+              cursorShape: root.editsLocked ? Qt.ArrowCursor : (!canDrag ? Qt.PointingHandCursor : (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor))
               onPressed: function(mouse) {
+                if (mouse.button === Qt.RightButton) {
+                  if (!root.editsLocked) {
+                    root.openRotateMenu(monitorTile.modelData.name, monitorTile, mouse.x, mouse.y)
+                  }
+                  return
+                }
+                if (root.rotateMenuOpen) root.closeRotateMenu()
                 let pt = mapToItem(arrangementCanvas, mouse.x, mouse.y)
                 monitorTile.pressX = pt.x
                 monitorTile.pressY = pt.y
@@ -667,7 +920,8 @@ Column {
                 monitorTile.dragX = pt.x - monitorTile.pressX
                 monitorTile.dragY = pt.y - monitorTile.pressY
               }
-              onReleased: {
+              onReleased: function(mouse) {
+                if (mouse.button === Qt.RightButton) return
                 let moved = Math.abs(monitorTile.dragX) + Math.abs(monitorTile.dragY) > 4
                 let ratio = arrangementCanvas.geometry.ratio
                 let bounds = arrangementCanvas.geometry.bounds
@@ -691,6 +945,96 @@ Column {
             }
           }
         }
+
+        // Click-outside backdrop while the contextual rotation menu is open.
+        MouseArea {
+          visible: root.rotateMenuOpen
+          anchors.fill: parent
+          z: 9
+          acceptedButtons: Qt.LeftButton | Qt.RightButton
+          onPressed: root.closeRotateMenu()
+        }
+
+        // Contextual draft-only rotation popup (right-click tile or press R).
+        Rectangle {
+          id: rotateMenuPopup
+          objectName: "displaysRotateMenu"
+          visible: root.rotateMenuOpen
+          z: 10
+          width: Math.round(112 * root.s)
+          height: rotateMenuCol.implicitHeight + Math.round(8 * root.s)
+          x: Math.max(Math.round(4 * root.s), Math.min(root.rotateMenuX, arrangementCanvas.width - width - Math.round(4 * root.s)))
+          y: Math.max(Math.round(4 * root.s), Math.min(root.rotateMenuY, arrangementCanvas.height - height - Math.round(4 * root.s)))
+          radius: Math.round(10 * root.s)
+          color: root.theme.surface
+          border.width: 1
+          border.color: root.theme.accent
+
+          Accessible.role: Accessible.PopupMenu
+          Accessible.name: root.strings.t("controlCenter.displays.rotation")
+
+          Column {
+            id: rotateMenuCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Math.round(4 * root.s)
+            spacing: Math.round(2 * root.s)
+
+            Repeater {
+              model: [0, 90, 180, 270]
+
+              IslandButton {
+                id: rotateOptBtn
+                required property int modelData
+                required property int index
+                readonly property var menuDisplay: root.displayByName(root.rotateMenuName)
+                readonly property bool isCurrent: menuDisplay !== null && menuDisplay.rotation === modelData
+                readonly property bool isHighlighted: root.rotateMenuIndex === index
+
+                objectName: "rotateMenuOption:" + modelData
+                width: parent.width
+                theme: root.theme
+                restColor: isCurrent ? root.theme.accent : (isHighlighted ? root.theme.hover : "transparent")
+                hoverColor: isCurrent ? root.accentHover : root.theme.hover
+                pressedColor: isCurrent ? root.accentPressed : root.theme.pressed
+                radius: Math.round(7 * root.s)
+                horizontalPadding: Math.round(8 * root.s)
+                reachSide: 0
+                implicitHeight: Math.round(26 * root.s)
+                accessibleName: root.strings.t("controlCenter.displays.rotation") + " " + modelData + "°"
+                onClicked: function(button) { if (button === Qt.LeftButton) root.applyRotateMenu(rotateOptBtn.modelData) }
+
+                Text {
+                  anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                  textFormat: Text.PlainText
+                  text: rotateOptBtn.modelData === 0
+                    ? (root.strings.t("controlCenter.displays.normal") + " (0°)")
+                    : (rotateOptBtn.modelData + "°")
+                  color: rotateOptBtn.isCurrent ? root.theme.accentForeground : root.theme.foreground
+                  font.family: root.theme.monoFamily
+                  font.pixelSize: Math.round(11 * root.theme.fontScale)
+                  font.weight: rotateOptBtn.isCurrent ? Font.DemiBold : Font.Normal
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Concise discoverability hint for native-first arrangement & rotation.
+      Text {
+        objectName: "displaysArrangementHint"
+        visible: root.hasEnabledDisplays && !root.editsLocked
+        width: parent.width
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        text: root.layoutEditable
+          ? root.strings.t("controlCenter.displays.layoutHint")
+          : root.strings.t("controlCenter.displays.rotateHint")
+        color: root.theme.secondaryText
+        font.family: root.theme.textFamily
+        font.pixelSize: Math.round(10 * root.theme.fontScale)
       }
 
       // Display mode segmented bar (Extend | Mirror | Single) for multi-display setups.
@@ -717,10 +1061,14 @@ Column {
             width: (parent.width - 2 * Math.round(5 * root.s)) / 3
             theme: root.theme
             restColor: isCurrent ? root.theme.accent : root.theme.raised
+            hoverColor: isCurrent ? root.accentHover : root.theme.hover
+            pressedColor: isCurrent ? root.accentPressed : root.theme.pressed
             radius: Math.round(9 * root.s)
+            reachSide: 0
             implicitHeight: Math.round(28 * root.s)
             enabled: !root.editsLocked
-            active: activeFocus && root.keyboardShown
+            opacity: enabled ? 1 : 0.55
+            showFocus: activeFocus && root.keyboardShown
             activeFocusOnTab: true
             accessibleName: root.strings.t(modelData.key)
             onClicked: function(button) { if (button === Qt.LeftButton) root.setDisplayMode(modeBtn.modelData.mode) }
@@ -755,54 +1103,6 @@ Column {
         color: root.theme.secondaryText
         font.family: root.theme.textFamily
         font.pixelSize: Math.round(10 * root.theme.fontScale)
-      }
-
-      // Keyboard-accessible placement buttons (shown under More options).
-      Row {
-        objectName: "displaysPlaceRow"
-        visible: root.moreOptionsOpen && root.layoutEditable && !root.editsLocked && root.selectedDisplay !== null && root.selectedDisplay.enabled
-        width: parent.width
-        spacing: Math.round(5 * root.s)
-
-        Repeater {
-          model: [
-            { side: "left", key: "controlCenter.displays.placeLeft" },
-            { side: "right", key: "controlCenter.displays.placeRight" },
-            { side: "above", key: "controlCenter.displays.placeAbove" },
-            { side: "below", key: "controlCenter.displays.placeBelow" }
-          ]
-
-          IslandButton {
-            id: placeBtn
-            required property var modelData
-            objectName: "placeDisplay:" + modelData.side
-            width: (parent.width - 3 * Math.round(5 * root.s)) / 4
-            theme: root.theme
-            restColor: root.theme.raised
-            radius: Math.round(8 * root.s)
-            implicitHeight: Math.round(26 * root.s)
-            active: activeFocus && root.keyboardShown
-            activeFocusOnTab: true
-            accessibleName: root.strings.t(modelData.key)
-            onClicked: function(button) { if (button === Qt.LeftButton) root.arrangeSelected(placeBtn.modelData.side) }
-            Keys.onPressed: function(event) {
-              if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                root.arrangeSelected(placeBtn.modelData.side)
-                event.accepted = true
-              }
-            }
-
-            Text {
-              anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-              textFormat: Text.PlainText
-              text: root.strings.t(placeBtn.modelData.key)
-              color: root.theme.secondaryText
-              font.family: root.theme.textFamily
-              font.pixelSize: Math.round(10.5 * root.theme.fontScale)
-              font.weight: Font.Medium
-            }
-          }
-        }
       }
 
       // Connected-but-disabled displays (e.g., clamshell-disabled laptop panel).
@@ -1136,11 +1436,15 @@ Column {
               objectName: "scaleChip:" + modelData.value
               theme: root.theme
               restColor: modelData.active ? root.theme.accent : root.theme.raised
+              hoverColor: modelData.active ? root.accentHover : root.theme.hover
+              pressedColor: modelData.active ? root.accentPressed : root.theme.pressed
               radius: Math.round(8 * root.s)
               horizontalPadding: Math.round(9 * root.s)
+              reachSide: 0
               implicitHeight: Math.round(26 * root.s)
               enabled: !root.editsLocked
-              active: activeFocus && root.keyboardShown
+              opacity: enabled ? 1 : 0.55
+              showFocus: activeFocus && root.keyboardShown
               activeFocusOnTab: true
               accessibleName: root.strings.t("controlCenter.displays.scale") + " " + modelData.label
               onClicked: function(button) {
@@ -1172,9 +1476,11 @@ Column {
             restColor: root.customScaleOpen ? Palette.mix(root.theme.surface, root.theme.accent, 0.2) : root.theme.raised
             radius: Math.round(8 * root.s)
             horizontalPadding: Math.round(9 * root.s)
+            reachSide: 0
             implicitHeight: Math.round(26 * root.s)
             enabled: !root.editsLocked
-            active: activeFocus && root.keyboardShown
+            opacity: enabled ? 1 : 0.55
+            showFocus: activeFocus && root.keyboardShown
             activeFocusOnTab: true
             accessibleName: root.strings.t("controlCenter.displays.customScale")
             onClicked: function(button) {
@@ -1277,11 +1583,15 @@ Column {
                 objectName: "customScaleApplyButton"
                 theme: root.theme
                 restColor: root.customScaleCheck.valid ? root.theme.accent : root.theme.surface
+                hoverColor: root.customScaleCheck.valid ? root.accentHover : root.theme.hover
+                pressedColor: root.customScaleCheck.valid ? root.accentPressed : root.theme.pressed
                 radius: Math.round(7 * root.s)
                 horizontalPadding: Math.round(10 * root.s)
+                reachSide: 0
                 implicitHeight: Math.round(28 * root.s)
                 enabled: root.customScaleCheck.valid
-                active: activeFocus && root.keyboardShown
+                opacity: enabled ? 1 : 0.55
+                showFocus: activeFocus && root.keyboardShown
                 activeFocusOnTab: true
                 accessibleName: root.strings.t("controlCenter.displays.setScale")
                 onClicked: function(button) { if (button === Qt.LeftButton) root.applyCustomScaleInput() }
@@ -1429,11 +1739,15 @@ Column {
               objectName: "resolutionChip:" + modelData
               theme: root.theme
               restColor: isCurrent ? root.theme.accent : root.theme.raised
+              hoverColor: isCurrent ? root.accentHover : root.theme.hover
+              pressedColor: isCurrent ? root.accentPressed : root.theme.pressed
               radius: Math.round(8 * root.s)
               horizontalPadding: Math.round(9 * root.s)
+              reachSide: 0
               implicitHeight: Math.round(26 * root.s)
               enabled: !root.editsLocked
-              active: activeFocus && root.keyboardShown
+              opacity: enabled ? 1 : 0.55
+              showFocus: activeFocus && root.keyboardShown
               activeFocusOnTab: true
               accessibleName: root.strings.t("controlCenter.displays.resolution") + " " + Displays.resolutionLabel(modelData)
               onClicked: function(button) { if (button === Qt.LeftButton) root.editSelected({ resolution: resChipBtn.modelData }) }
@@ -1452,57 +1766,9 @@ Column {
         }
       }
 
-      // Progressive disclosure toggle for secondary controls (refresh, visual orientation, placement, text size).
-      IslandButton {
-        id: moreOptionsBtn
-        objectName: "moreDisplayOptionsToggle"
-        visible: !!detailCard.d && detailCard.d.enabled
-        width: parent.width
-        theme: root.theme
-        restColor: root.theme.raised
-        radius: Math.round(10 * root.s)
-        horizontalPadding: Math.round(10 * root.s)
-        contentSpacing: Math.round(8 * root.s)
-        implicitHeight: Math.round(30 * root.s)
-        active: activeFocus && root.keyboardShown
-        activeFocusOnTab: true
-        accessibleName: root.moreOptionsOpen
-          ? root.strings.t("controlCenter.displays.lessOptions")
-          : root.strings.t("controlCenter.displays.moreOptions")
-        onClicked: function(button) { if (button === Qt.LeftButton) root.moreOptionsOpen = !root.moreOptionsOpen }
-        Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.moreOptionsOpen = !root.moreOptionsOpen
-            event.accepted = true
-          }
-        }
-
-        Text {
-          anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-          width: Math.max(0, moreOptionsBtn.width - 2 * moreOptionsBtn.horizontalPadding - Math.round(14 * root.s) - moreOptionsBtn.contentSpacing)
-          textFormat: Text.PlainText
-          elide: Text.ElideRight
-          text: root.moreOptionsOpen
-            ? root.strings.t("controlCenter.displays.lessOptions")
-            : root.strings.t("controlCenter.displays.moreOptions")
-          color: root.theme.secondaryText
-          font.family: root.theme.textFamily
-          font.pixelSize: Math.round(11 * root.theme.fontScale)
-          font.weight: Font.Medium
-        }
-
-        StrokeIcon {
-          anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-          icon: Icons.chevron
-          size: Math.round(13 * root.s)
-          color: root.theme.secondaryText
-          rotation: root.moreOptionsOpen ? -90 : 90
-        }
-      }
-
-      // Refresh rate selector chips (progressive disclosure).
+      // Refresh rate selector chips (primary display setting alongside Resolution & Scale).
       Column {
-        visible: root.moreOptionsOpen && !!detailCard.d && detailCard.d.enabled && detailCard.d.refreshes.length > 0
+        visible: !!detailCard.d && detailCard.d.enabled && detailCard.d.refreshes.length > 0
         width: parent.width
         spacing: Math.round(5 * root.s)
 
@@ -1553,14 +1819,24 @@ Column {
               objectName: "refreshChip:" + modelData.label
               theme: root.theme
               restColor: isCurrent ? root.theme.accent : root.theme.raised
+              hoverColor: isCurrent ? root.accentHover : root.theme.hover
+              pressedColor: isCurrent ? root.accentPressed : root.theme.pressed
               radius: Math.round(8 * root.s)
               horizontalPadding: Math.round(9 * root.s)
+              reachSide: 0
               implicitHeight: Math.round(26 * root.s)
               enabled: !root.editsLocked
-              active: activeFocus && root.keyboardShown
+              opacity: enabled ? 1 : 0.55
+              showFocus: activeFocus && root.keyboardShown
               activeFocusOnTab: true
               accessibleName: modelData.label + " Hz"
               onClicked: function(button) { if (button === Qt.LeftButton) root.editSelected({ refreshRate: Number(hzChipBtn.modelData.rate) }) }
+              Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                  root.editSelected({ refreshRate: Number(hzChipBtn.modelData.rate) })
+                  event.accepted = true
+                }
+              }
 
               Text {
                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined
@@ -1576,77 +1852,52 @@ Column {
         }
       }
 
-      // Visual orientation selector tiles (0, 90, 180, 270) under progressive disclosure.
-      Column {
-        visible: root.moreOptionsOpen && !!detailCard.d && detailCard.d.enabled
+      // Progressive disclosure toggle for secondary controls (global desktop text size).
+      IslandButton {
+        id: moreOptionsBtn
+        objectName: "moreDisplayOptionsToggle"
+        visible: !!detailCard.d && detailCard.d.enabled
         width: parent.width
-        spacing: Math.round(5 * root.s)
+        theme: root.theme
+        restColor: root.theme.raised
+        radius: Math.round(10 * root.s)
+        horizontalPadding: Math.round(10 * root.s)
+        reachSide: 0
+        contentSpacing: Math.round(8 * root.s)
+        implicitHeight: Math.round(30 * root.s)
+        showFocus: activeFocus && root.keyboardShown
+        activeFocusOnTab: true
+        accessibleName: root.moreOptionsOpen
+          ? root.strings.t("controlCenter.displays.lessOptions")
+          : root.strings.t("controlCenter.displays.moreOptions")
+        onClicked: function(button) { if (button === Qt.LeftButton) root.moreOptionsOpen = !root.moreOptionsOpen }
+        Keys.onPressed: function(event) {
+          if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.moreOptionsOpen = !root.moreOptionsOpen
+            event.accepted = true
+          }
+        }
 
         Text {
-          width: parent.width
+          anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+          width: Math.max(0, moreOptionsBtn.width - 2 * moreOptionsBtn.horizontalPadding - Math.round(14 * root.s) - moreOptionsBtn.contentSpacing)
           textFormat: Text.PlainText
-          text: root.strings.t("controlCenter.displays.rotation")
+          elide: Text.ElideRight
+          text: root.moreOptionsOpen
+            ? root.strings.t("controlCenter.displays.lessOptions")
+            : root.strings.t("controlCenter.displays.moreOptions")
           color: root.theme.secondaryText
           font.family: root.theme.textFamily
           font.pixelSize: Math.round(11 * root.theme.fontScale)
+          font.weight: Font.Medium
         }
 
-        Row {
-          width: parent.width
-          spacing: Math.round(5 * root.s)
-
-          Repeater {
-            model: [0, 90, 180, 270]
-
-            IslandButton {
-              id: rotChipBtn
-              required property int modelData
-              readonly property bool isCurrent: detailCard.d !== null && detailCard.d.rotation === modelData
-
-              objectName: "rotationChip:" + modelData
-              width: (parent.width - 3 * Math.round(5 * root.s)) / 4
-              theme: root.theme
-              restColor: isCurrent ? root.theme.accent : root.theme.raised
-              radius: Math.round(8 * root.s)
-              horizontalPadding: Math.round(4 * root.s)
-              contentSpacing: Math.round(4 * root.s)
-              implicitHeight: Math.round(30 * root.s)
-              enabled: !root.editsLocked
-              active: activeFocus && root.keyboardShown
-              activeFocusOnTab: true
-              accessibleName: root.strings.t("controlCenter.displays.rotation") + " " + modelData + "°"
-              onClicked: function(button) { if (button === Qt.LeftButton) root.editSelected({ rotation: rotChipBtn.modelData }) }
-
-              // Mini visual orientation glyph showing landscape/portrait & top edge.
-              Rectangle {
-                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                width: (rotChipBtn.modelData % 180 === 0) ? Math.round(13 * root.s) : Math.round(9 * root.s)
-                height: (rotChipBtn.modelData % 180 === 0) ? Math.round(9 * root.s) : Math.round(13 * root.s)
-                radius: Math.round(2 * root.s)
-                color: "transparent"
-                border.width: 1.25
-                border.color: rotChipBtn.isCurrent ? root.theme.accentForeground : root.theme.secondaryText
-
-                Rectangle {
-                  color: rotChipBtn.isCurrent ? root.theme.accentForeground : root.theme.secondaryText
-                  x: rotChipBtn.modelData === 90 ? parent.width - Math.round(3 * root.s) : (rotChipBtn.modelData === 270 ? Math.round(1 * root.s) : Math.round(2 * root.s))
-                  y: rotChipBtn.modelData === 180 ? parent.height - Math.round(3 * root.s) : (rotChipBtn.modelData === 0 ? Math.round(1 * root.s) : Math.round(2 * root.s))
-                  width: (rotChipBtn.modelData % 180 === 0) ? Math.max(2, parent.width - Math.round(4 * root.s)) : Math.round(2 * root.s)
-                  height: (rotChipBtn.modelData % 180 === 0) ? Math.round(2 * root.s) : Math.max(2, parent.height - Math.round(4 * root.s))
-                }
-              }
-
-              Text {
-                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                textFormat: Text.PlainText
-                text: rotChipBtn.modelData + "°"
-                color: rotChipBtn.isCurrent ? root.theme.accentForeground : root.theme.secondaryText
-                font.family: root.theme.monoFamily
-                font.pixelSize: Math.round(10.5 * root.theme.fontScale)
-                font.weight: rotChipBtn.isCurrent ? Font.DemiBold : Font.Normal
-              }
-            }
-          }
+        StrokeIcon {
+          anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+          icon: Icons.chevron
+          size: Math.round(13 * root.s)
+          color: root.theme.secondaryText
+          rotation: root.moreOptionsOpen ? -90 : 90
         }
       }
 
@@ -1737,9 +1988,11 @@ Column {
       theme: root.theme
       restColor: root.theme.surface
       radius: Math.round(12 * root.s)
+      reachSide: 0
       implicitHeight: Math.round(36 * root.s)
       enabled: !root.txBusy
-      active: activeFocus && root.keyboardShown
+      opacity: enabled ? 1 : 0.55
+      showFocus: activeFocus && root.keyboardShown
       activeFocusOnTab: true
       accessibleName: root.strings.t("controlCenter.displays.reset")
       onClicked: function(button) { if (button === Qt.LeftButton) root.resetDraft() }
@@ -1767,10 +2020,14 @@ Column {
       width: (parent.width - parent.spacing) / 2
       theme: root.theme
       restColor: root.draftValidation.ok ? root.theme.accent : root.theme.raised
+      hoverColor: root.draftValidation.ok ? root.accentHover : root.theme.hover
+      pressedColor: root.draftValidation.ok ? root.accentPressed : root.theme.pressed
       radius: Math.round(12 * root.s)
+      reachSide: 0
       implicitHeight: Math.round(36 * root.s)
       enabled: root.draftValidation.ok && !root.txBusy
-      active: activeFocus && root.keyboardShown
+      opacity: enabled ? 1 : 0.55
+      showFocus: activeFocus && root.keyboardShown
       activeFocusOnTab: true
       accessibleName: root.strings.t("controlCenter.displays.apply")
       onClicked: function(button) { if (button === Qt.LeftButton) root.applyDraft() }
@@ -1857,10 +2114,13 @@ Column {
             objectName: "textSizeChip:" + modelData
             theme: root.theme
             restColor: isCurrent ? root.theme.accent : root.theme.raised
+            hoverColor: isCurrent ? root.accentHover : root.theme.hover
+            pressedColor: isCurrent ? root.accentPressed : root.theme.pressed
             radius: Math.round(8 * root.s)
             horizontalPadding: Math.round(8 * root.s)
+            reachSide: 0
             implicitHeight: Math.round(24 * root.s)
-            active: activeFocus && root.keyboardShown
+            showFocus: activeFocus && root.keyboardShown
             activeFocusOnTab: true
             accessibleName: root.strings.t("controlCenter.displays.textSize") + " " + modelData + "px"
             onClicked: function(button) {

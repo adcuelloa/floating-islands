@@ -184,5 +184,8 @@
   "controlCenter.displays.lessOptions": "閉じる",
   "controlCenter.displays.modeNativeHint": "拡張・ミラー・単一表示の切り替えはネイティブのディスプレイ設定で開きます。",
   "controlCenter.displays.dockedScaleConflict": "外部モニター接続時の内蔵ディスプレイ拡大率変更はネイティブのクラムシェル同期と競合します。すべてのディスプレイ設定を使用してください。",
+  "controlCenter.displays.layoutHint": "ドラッグまたはCtrl+矢印で配置・右クリックまたはRで回転。",
+  "controlCenter.displays.rotateHint": "右クリックまたはRで回転。",
+  "controlCenter.displays.dismissError": "メッセージを閉じる",
   "controlCenter.tileTooltip": "%1 · %2"
 }

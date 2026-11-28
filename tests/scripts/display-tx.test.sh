@@ -64,6 +64,30 @@ if [[ -f $MOCK_DIR/hang_hyprctl ]]; then
   sleep 10
 fi
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
+  poll_count=0
+  [[ -f $MOCK_DIR/monitor_polls ]] && poll_count=$(<"$MOCK_DIR/monitor_polls")
+  poll_count=$((poll_count + 1))
+  printf '%s' "$poll_count" >"$MOCK_DIR/monitor_polls"
+  if [[ -f $MOCK_DIR/fail_monitors_after ]]; then
+    fail_after=$(<"$MOCK_DIR/fail_monitors_after")
+    if (( poll_count >= fail_after )); then
+      exit 1
+    fi
+  fi
+  if [[ -f $MOCK_DIR/mirror_on_poll ]]; then
+    m_poll=$(<"$MOCK_DIR/mirror_on_poll")
+    if (( poll_count >= m_poll )); then
+      jq 'map(if .name == "DP-1" then .mirrorOf = "eDP-1" else . end)' "$MOCK_DIR/live.json"
+      exit 0
+    fi
+  fi
+  if [[ -f $MOCK_DIR/pending_live.json && -f $MOCK_DIR/pending_release_at ]]; then
+    rel=$(<"$MOCK_DIR/pending_release_at")
+    if (( poll_count >= rel )); then
+      mv "$MOCK_DIR/pending_live.json" "$MOCK_DIR/live.json"
+      rm -f "$MOCK_DIR/pending_release_at"
+    fi
+  fi
   cat "$MOCK_DIR/live.json"
   exit 0
 fi
@@ -80,6 +104,9 @@ if [[ $1 == "eval" ]]; then
       exit 1
     fi
   fi
+  if [[ -f $MOCK_DIR/never_commit ]]; then
+    exit 0
+  fi
   name=$(sed -nE 's/.*output = "([^"]+)".*/\1/p' <<<"$expr")
   mode=$(sed -nE 's/.*mode = "([^"]+)".*/\1/p' <<<"$expr")
   pos=$(sed -nE 's/.*position = "([^"]+)".*/\1/p' <<<"$expr")
@@ -91,12 +118,22 @@ if [[ $1 == "eval" ]]; then
   rate="${rest#*@}"
   x="${pos%%x*}"
   y="${pos#*x}"
+  src="$MOCK_DIR/live.json"
+  [[ -f $MOCK_DIR/pending_live.json ]] && src="$MOCK_DIR/pending_live.json"
   tmp=$(mktemp "$MOCK_DIR/live.XXXXXX")
   jq --arg n "$name" --argjson w "$w" --argjson h "$h" --argjson r "$rate" \
      --argjson x "$x" --argjson y "$y" --argjson s "$scale" --argjson t "$transform" \
      'map(if .name == $n then .width=$w | .height=$h | .refreshRate=$r | .x=$x | .y=$y | .scale=$s | .transform=$t else . end)' \
-     "$MOCK_DIR/live.json" >"$tmp"
-  mv "$tmp" "$MOCK_DIR/live.json"
+     "$src" >"$tmp"
+  if [[ -f $MOCK_DIR/delay_polls ]]; then
+    delay_n=$(<"$MOCK_DIR/delay_polls")
+    cur_p=0
+    [[ -f $MOCK_DIR/monitor_polls ]] && cur_p=$(<"$MOCK_DIR/monitor_polls")
+    mv "$tmp" "$MOCK_DIR/pending_live.json"
+    printf '%s' "$((cur_p + delay_n))" >"$MOCK_DIR/pending_release_at"
+  else
+    mv "$tmp" "$MOCK_DIR/live.json"
+  fi
   exit 0
 fi
 exit 1
@@ -417,6 +454,68 @@ rec_out=$(DISPLAY_TX_LOCK_WAIT=1 bash "$DISPLAY_TX_DIR/tx-case-1/display-tx.sh" 
 wait "$hung_pid" 2>/dev/null || true
 assert_eq "$(jq -r '.ok' <<<"$rec_out")" "true" "watchdog recovery terminates verified hung holder and reverts"
 assert_eq "$(jq -r '.[] | select(.name=="DP-1") | .scale' "$MOCK_DIR/live.json")" "1.5" "DP-1 restored after verified lock takeover"
+
+echo "=== 14. CC7.9 async readback settling: delayed apply + delayed rollback ==="
+setup_env case14a
+PAYLOAD_EDP_60='{"txId":"tx-case-14a","timeoutSeconds":15,"targets":[{"name":"eDP-1","mode":"1920x1080@60","position":"0x0","scale":"1.25","transform":0,"changed":true,"width":1920,"height":1080,"refreshRate":60,"x":0,"y":0}]}'
+printf '3' >"$MOCK_DIR/delay_polls"
+out=$(DISPLAY_TX_READBACK_SETTLE_MS=1500 DISPLAY_TX_READBACK_POLL_MS=40 bash "$MOCK_DIR/plugin_copy/display-tx.sh" apply --json "$PAYLOAD_EDP_60")
+assert_eq "$(jq -r '.ok' <<<"$out")" "true" "delayed async apply succeeds once compositor settles"
+assert_eq "$(jq -r '.[] | select(.name=="eDP-1") | .refreshRate' "$MOCK_DIR/live.json")" "60" "eDP-1 settled at 60Hz"
+# Delayed rollback also settles cleanly.
+printf '3' >"$MOCK_DIR/delay_polls"
+rev=$(DISPLAY_TX_READBACK_SETTLE_MS=1500 DISPLAY_TX_READBACK_POLL_MS=40 bash "$MOCK_DIR/plugin_copy/display-tx.sh" revert tx-case-14a)
+assert_eq "$(jq -r '.ok' <<<"$rev")" "true" "delayed async rollback succeeds once compositor settles"
+assert_eq "$(jq -r '.[] | select(.name=="eDP-1") | .refreshRate' "$MOCK_DIR/live.json")" "144" "eDP-1 restored to 144Hz"
+
+echo "=== 15. CC7.9 permanent readback mismatch fails within bounded budget and reverts ==="
+setup_env case15
+: >"$MOCK_DIR/never_commit"
+t0=$(date +%s%3N)
+set +e
+out=$(DISPLAY_TX_READBACK_SETTLE_MS=350 DISPLAY_TX_READBACK_POLL_MS=40 bash "$MOCK_DIR/plugin_copy/display-tx.sh" apply --json "$PAYLOAD_EDP_60")
+rc=$?
+set -e
+t1=$(date +%s%3N)
+elapsed=$((t1 - t0))
+assert_eq "$rc" "1" "permanent mismatch fails"
+assert_eq "$(jq -r '.code' <<<"$out")" "apply-failed-reverted" "permanent mismatch reverts cleanly"
+assert_eq "$(( elapsed < 2000 ))" "1" "permanent mismatch respects bounded overall time budget"
+
+echo "=== 16. CC7.9 command failure & topology change abort settling immediately ==="
+setup_env case16a
+printf '2' >"$MOCK_DIR/fail_monitors_after"
+set +e
+out=$(DISPLAY_TX_READBACK_SETTLE_MS=2000 DISPLAY_TX_READBACK_POLL_MS=50 bash "$MOCK_DIR/plugin_copy/display-tx.sh" apply --json "$PAYLOAD_EDP_60")
+rc=$?
+set -e
+assert_eq "$rc" "1" "hyprctl failure during settling aborts"
+assert_eq "$(jq -r '.code' <<<"$out")" "apply-failed-reverted" "command failure triggers revert path"
+assert_eq "$(cat "$MOCK_DIR/monitor_polls")" "3" "command failure does not spin out settle loop (1 pre + 1 failed readback + 1 revert pre)"
+
+setup_env case16b
+printf '2' >"$MOCK_DIR/mirror_on_poll"
+t0=$(date +%s%3N)
+set +e
+out=$(DISPLAY_TX_READBACK_SETTLE_MS=2000 DISPLAY_TX_READBACK_POLL_MS=50 bash "$MOCK_DIR/plugin_copy/display-tx.sh" apply --json "$PAYLOAD_EDP_60")
+rc=$?
+set -e
+t1=$(date +%s%3N)
+assert_eq "$rc" "1" "topology mirror drift during settling aborts immediately"
+assert_eq "$(( (t1 - t0) < 1200 ))" "1" "topology drift does not wait out 2000ms settle budget"
+
+echo "=== 17. CC7.9 deadline exhaustion during settling never extends deadline ==="
+setup_env case17
+: >"$MOCK_DIR/never_commit"
+PAYLOAD_SHORT='{"txId":"tx-case-17","timeoutSeconds":5,"targets":[{"name":"eDP-1","mode":"1920x1080@60","position":"0x0","scale":"1.25","transform":0,"changed":true,"width":1920,"height":1080,"refreshRate":60,"x":0,"y":0}]}'
+# Settle budget (7000ms) exceeds 5s watchdog deadline: must abort at authoritative 5s deadline as tx-expired.
+set +e
+out=$(DISPLAY_TX_READBACK_SETTLE_MS=7000 DISPLAY_TX_READBACK_POLL_MS=100 bash "$MOCK_DIR/plugin_copy/display-tx.sh" apply --json "$PAYLOAD_SHORT")
+rc=$?
+set -e
+assert_eq "$rc" "1" "deadline exhaustion during settling aborts"
+assert_eq "$(jq -r '.code' <<<"$out")" "tx-expired" "deadline exhaustion reports tx-expired without extending deadline"
+assert_eq "$(jq -r '.revertReason' "$DISPLAY_TX_DIR/tx-case-17/state.json")" "expired" "state records expired revertReason"
 
 echo "=== Summary: $PASS passed, $FAIL failed ==="
 (( FAIL == 0 ))

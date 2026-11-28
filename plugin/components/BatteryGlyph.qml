@@ -54,11 +54,13 @@ Item {
       id: fillBar
 
       objectName: "batteryLevelFill"
-      x: Math.round(4.6 * root.unit)
-      y: Math.round(9.6 * root.unit)
-      height: Math.max(2, Math.round(4.8 * root.unit))
+      readonly property real maxFillWidth: Math.max(2, Math.round(11.6 * root.unit))
+      readonly property real minFillWidth: Math.max(2, Math.round(1.8 * root.unit))
+      x: Math.round(4.0 * root.unit)
+      y: Math.round(9.0 * root.unit)
+      height: Math.max(2, Math.round(6.0 * root.unit))
       width: root.level > 0
-        ? Math.max(Math.max(2, Math.round(1.8 * root.unit)), Math.round(10.8 * root.unit * root.level))
+        ? Math.min(maxFillWidth, Math.max(minFillWidth, Math.round(maxFillWidth * root.level)))
         : 0
       radius: Math.max(1, Math.round(1.0 * root.unit))
       color: root.color

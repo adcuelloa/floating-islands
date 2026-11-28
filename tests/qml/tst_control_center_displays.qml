@@ -8,7 +8,7 @@ import "../../plugin/widgets"
 Item {
   id: scene
   width: 900
-  height: 900
+  height: 1100
 
   Theme { id: testTheme }
 
@@ -85,6 +85,7 @@ Item {
     property var displays: []
     property int textSizePx: 12
     property string txState: "idle"
+    property bool txActive: false
     property int txCountdown: 15
     property string txError: ""
     property var lastPayload: null
@@ -297,6 +298,7 @@ Item {
       fakeDisplays.displays = scene.dualHorizontalFixture
       fakeDisplays.refreshCount = 0
       fakeDisplays.txState = "idle"
+      fakeDisplays.txActive = false
       fakeDisplays.txCountdown = 15
       fakeDisplays.txError = ""
       fakeDisplays.lastPayload = null
@@ -440,21 +442,39 @@ Item {
       verify(!find(view, "displaysDraftBadge").visible)
       compare(fakeDisplays.applyCount, 0)
 
-      // Expand progressive disclosure for visual orientation & text size.
-      var moreToggle = find(view, "moreDisplayOptionsToggle")
-      verify(moreToggle !== null && moreToggle.visible)
-      mouseClick(moreToggle)
+      // Refresh rate chips are visible in primary monitor settings for eDP-1 (no More options click needed).
+      mouseClick(find(view, "displayRect:eDP-1"))
       wait(10)
+      verify(find(view, "refreshChip:144") !== null && find(view, "refreshChip:144").visible)
+      verify(find(view, "refreshChip:60") !== null && find(view, "refreshChip:60").visible)
+      mouseClick(find(view, "displayRect:DP-1"))
+      wait(10)
+      // Redundant permanent rotation and placement buttons are removed in favor of native-first interactions.
+      compare(find(view, "rotationChip:90"), null)
+      compare(find(view, "displaysPlaceRow"), null)
+      verify(find(view, "displaysArrangementHint") !== null && find(view, "displaysArrangementHint").visible)
 
-      // Make a draft rotation edit -> Apply -> Confirmation banner -> Escape triggers Revert.
-      var rot90 = find(view, "rotationChip:90")
-      verify(rot90 !== null && rot90.visible)
-      mouseClick(rot90)
+      // Make a draft rotation edit via right-click contextual menu (draft-only) -> Apply -> Escape triggers Revert.
+      var dpRect = find(view, "displayRect:DP-1")
+      verify(dpRect !== null && dpRect.visible)
+      mouseClick(dpRect, dpRect.width / 2, dpRect.height / 2, Qt.RightButton)
       wait(10)
+      var rotMenu = find(view, "displaysRotateMenu")
+      verify(rotMenu !== null && rotMenu.visible)
+      compare(fakeDisplays.applyCount, 0, "opening rotate menu never mutates live displays")
+      var rotOpt90 = find(view, "rotateMenuOption:90")
+      verify(rotOpt90 !== null && rotOpt90.visible)
+      mouseClick(rotOpt90)
+      wait(10)
+      verify(!rotMenu.visible)
+      compare(fakeDisplays.applyCount, 0, "selecting rotation in menu only updates draft")
+      verify(find(view, "displaysDraftBadge").visible)
+
       var applyBtn = find(view, "displaysApplyButton")
       verify(applyBtn.visible && applyBtn.enabled)
+      waitForRendering(applyBtn)
       mouseClick(applyBtn)
-      wait(10)
+      wait(20)
       compare(fakeDisplays.applyCount, 1)
       verify(find(view, "displaysConfirmBanner").visible)
 
@@ -483,21 +503,143 @@ Item {
       mouseClick(find(view, "displayRect:DP-1"))
       wait(10)
 
-      // Apply again and Keep changes.
-      mouseClick(rot90)
+      // Apply again via R keyboard rotate menu and Keep changes.
+      find(view, "displayRect:DP-1").forceActiveFocus()
+      keyClick(Qt.Key_R)
       wait(10)
-      mouseClick(find(view, "displaysApplyButton"))
+      verify(rotMenu.visible)
+      keyClick(Qt.Key_Down)
       wait(10)
-      mouseClick(find(view, "displaysKeepButton"))
+      compare(page.rotateMenuIndex, 1)
+      keyClick(Qt.Key_Return)
       wait(10)
+      verify(!rotMenu.visible)
+      verify(find(view, "displaysDraftBadge").visible)
+      var applyBtn2 = find(view, "displaysApplyButton")
+      waitForRendering(applyBtn2)
+      mouseClick(applyBtn2)
+      wait(20)
+      compare(fakeDisplays.applyCount, 2)
+      var keepBtn2 = find(view, "displaysKeepButton")
+      waitForRendering(keepBtn2)
+      mouseClick(keepBtn2)
+      wait(20)
       compare(fakeDisplays.confirmCount, 1)
 
-      // Non-transactional text size chip invokes setTextSize directly without creating a draft.
+      // Expand progressive disclosure for desktop text size (non-transactional).
+      var moreToggle = find(view, "moreDisplayOptionsToggle")
+      verify(moreToggle !== null && moreToggle.visible)
+      mouseClick(moreToggle)
+      wait(10)
       var ts16 = find(view, "textSizeChip:16")
       mouseClick(ts16)
       wait(10)
       compare(fakeDisplays.lastTextSizeCall, 16)
       verify(!find(view, "displaysDraftBadge").visible)
+    }
+
+    function test_cc79_interactions_contrast_keyboard_and_transient_errors() {
+      fakeDisplays.displays = dualHorizontalFixture
+      fakeDisplays.focusedMonitor = "DP-1"
+      view.showDisplays()
+      wait(20)
+      var page = find(view, "displaysPage")
+      verify(page !== null)
+
+      // 1) Adjacent chips have zero reachSide overhang, accent chips preserve accent hover/pressed contrast.
+      var scale15 = find(view, "scaleChip:1.5")
+      var scale2 = find(view, "scaleChip:2")
+      verify(scale15 !== null && scale2 !== null)
+      compare(scale15.reachSide, 0)
+      compare(scale2.reachSide, 0)
+      verify(!Qt.colorEqual(scale15.hoverColor, testTheme.hover), "selected accent chip keeps accent hover tint")
+      verify(!Qt.colorEqual(scale15.pressedColor, testTheme.pressed), "selected accent chip keeps accent pressed tint")
+
+      // Keyboard focus uses focusRing (showFocus), not pressed-state fill (active).
+      view.keyboardShown = true
+      scale15.forceActiveFocus()
+      wait(10)
+      compare(scale15.showFocus, true)
+      compare(scale15.active, false)
+
+      // Keep changes button also preserves accent hover/pressed tokens and focusRing.
+      var keepBtn = find(view, "displaysKeepButton")
+      verify(keepBtn !== null)
+      verify(!Qt.colorEqual(keepBtn.hoverColor, testTheme.hover))
+      verify(!Qt.colorEqual(keepBtn.pressedColor, testTheme.pressed))
+
+      // 2) Hovering a chip then locking edits clears hover immediately (no stale hover on disabled controls).
+      mouseMove(scale2, scale2.width / 2, scale2.height / 2)
+      wait(10)
+      compare(scale2.hovered, true)
+      fakeDisplays.txState = "applying"
+      fakeDisplays.txActive = true
+      wait(10)
+      compare(scale2.enabled, false)
+      compare(scale2.hovered, false, "disabled chip must not retain stale hover")
+      fakeDisplays.txState = "idle"
+      fakeDisplays.txActive = false
+      wait(10)
+
+      // 3) Contextual rotation menu Escape precedence: Escape closes menu without leaving Displays.
+      var dpRect = find(view, "displayRect:DP-1")
+      dpRect.forceActiveFocus()
+      keyClick(Qt.Key_R)
+      wait(10)
+      var rotMenu = find(view, "displaysRotateMenu")
+      verify(rotMenu.visible)
+      keyClick(Qt.Key_Escape)
+      wait(10)
+      verify(!rotMenu.visible, "Escape closes contextual rotation menu first")
+      compare(view.page, "displays", "Escape from rotate menu keeps Displays page open")
+      compare(fakeDisplays.applyCount, 0)
+
+      // 4) Directional placement shortcuts (Ctrl+Left / Ctrl+H) modify draft only.
+      find(view, "displayRect:DP-1").forceActiveFocus()
+      keyClick(Qt.Key_Left, Qt.ControlModifier)
+      wait(10)
+      verify(find(view, "displaysDraftBadge").visible, "Ctrl+Left updates arrangement draft")
+      compare(fakeDisplays.applyCount, 0, "Ctrl+Left never mutates live displays")
+      page.resetDraft()
+      wait(10)
+      find(view, "displayRect:DP-1").forceActiveFocus()
+      keyClick(Qt.Key_K, Qt.ControlModifier)
+      wait(10)
+      verify(find(view, "displaysDraftBadge").visible, "Ctrl+K updates arrangement draft")
+      compare(fakeDisplays.applyCount, 0)
+      page.resetDraft()
+      wait(10)
+
+      // 5) Transient recoverable error auto-dismisses & supports manual dismiss; critical errors persist.
+      page.errorDismissMs = 120
+      fakeDisplays.txState = "failed"
+      fakeDisplays.txActive = false
+      fakeDisplays.txError = "Temporary readback mismatch"
+      wait(20)
+      var errBanner = find(view, "displaysTxErrorBanner")
+      var dismissBtn = find(view, "displaysTxErrorDismiss")
+      verify(errBanner.visible)
+      verify(dismissBtn.visible)
+      // Manual dismiss hides banner without altering txState or unlocking anything unsafe.
+      mouseClick(dismissBtn)
+      wait(10)
+      verify(!errBanner.visible)
+      compare(fakeDisplays.txState, "failed")
+
+      // New recoverable error restarts timer and auto-dismisses.
+      fakeDisplays.txError = "Second temporary failure"
+      wait(20)
+      verify(errBanner.visible)
+      tryCompare(errBanner, "visible", false, 600)
+
+      // Critical / unknown error persists and cannot be dismissed.
+      fakeDisplays.txState = "unknown"
+      fakeDisplays.txActive = true
+      fakeDisplays.txError = "Backend status unknown"
+      wait(200)
+      verify(errBanner.visible, "critical unknown error must not auto-dismiss")
+      verify(!dismissBtn.visible, "critical error must not offer manual dismiss")
+      compare(page.editsLocked, true)
     }
   }
 
