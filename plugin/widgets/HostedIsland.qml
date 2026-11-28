@@ -86,22 +86,59 @@ Island {
   // unknown. The island is anchored by its right edge; past this width its
   // leading edge, where the dynamic indicators lead, would leave the output.
   property real availableWidth: -1
-  // The dynamic indicators sit next to the Control Center instead of leading
-  // the island: critical warnings stay on screen when the leading placement
-  // does not fit. Decided on the island's drawn width, which the two
-  // placements share (only their gaps differ), with a status slot of
-  // hysteresis so a width near the limit does not flip the order back and
-  // forth. The leading placement returns once it fits again.
+  // The dynamic indicators sit next to the Control Center instead of where
+  // the configuration puts them only when, there, an active warning would
+  // reach past `availableWidth` (off the output or over the workspaces).
+  // Decided on where the warnings would be drawn in the configured order,
+  // not on the island's whole width, so an explicit order whose warnings
+  // already fit is kept even when a wide widget ahead of them does not. A
+  // status slot of hysteresis keeps a width near the limit from flipping the
+  // order; the configured placement returns once it fits again.
   property bool indicatorsTrailing: false
   readonly property string indicatorPlacement: dynamicIndicators ? (indicatorsTrailing ? "trailing" : "leading") : "native"
+
+  // A slot delegate by index, untyped: the Repeater only knows it as an Item.
+  function slotAt(index) {
+    const value = slots.itemAt(index)
+    return value ? value : null
+  }
+
+  function slotFor(wid) {
+    for (let i = 0; i < slots.count; i++) {
+      const value = root.slotAt(i)
+      if (value && value.wid === wid) return value
+    }
+    return null
+  }
+
+  // How far from the island's right edge the first active indicator would
+  // begin in the configured order (0 while none is active), from each
+  // slot's settled content width.
+  function indicatorReach(): real {
+    const ids = Hosted.uniqueIds(root.entries)
+    const m = root.theme.m
+    let tail = 0
+    let reach = 0
+    let afterIndicator = false
+    for (let k = ids.length - 1; k >= 0; k--) {
+      const value = root.slotFor(ids[k])
+      if (!value || value.contentWidth <= 0) continue
+      const isIndicator = root.isIndicatorSlot(value)
+      tail += value.contentWidth + m.itemGap + (isIndicator && !afterIndicator ? m.buttonInset : 0)
+      afterIndicator = isIndicator
+      if (isIndicator) reach = tail
+    }
+    return reach > 0 ? reach + root.paddingRight + root.borderWidth + controlSlot.width + trailingSlot.width : 0
+  }
 
   function updatePlacement() {
     if (!root.dynamicIndicators || root.availableWidth < 0) {
       root.indicatorsTrailing = false
       return
     }
-    if (!root.indicatorsTrailing && root.implicitWidth > root.availableWidth) root.indicatorsTrailing = true
-    else if (root.indicatorsTrailing && root.implicitWidth + root.theme.m.statusSlot <= root.availableWidth) root.indicatorsTrailing = false
+    const reach = root.indicatorReach()
+    if (!root.indicatorsTrailing && reach > root.availableWidth) root.indicatorsTrailing = true
+    else if (root.indicatorsTrailing && reach + root.theme.m.statusSlot <= root.availableWidth) root.indicatorsTrailing = false
   }
   onImplicitWidthChanged: placementCheck.restart()
   onAvailableWidthChanged: placementCheck.restart()
@@ -109,28 +146,40 @@ Island {
   // After the row has laid out, never from inside a width binding.
   Timer { id: placementCheck; interval: 0; onTriggered: root.updatePlacement() }
 
-  // The shown native indicator buttons and how many of them lie outside the
-  // window, for `floating-islands geometry`. Configured coverage says what is
-  // hosted; this says whether what is active can be seen and reached.
+  // The width a hosted widget adds when it is drawn (whether or not it is
+  // now), for the layout to know what showing a hidden shortcut costs.
+  function presentedWidth(id): real {
+    for (let i = 0; i < slots.count; i++) {
+      const value = root.slotAt(i)
+      if (!value || Hosted.moduleId(value.wid) !== id) continue
+      const visual = value.visualItem
+      return visual && visual.visible && visual.implicitWidth > 0
+        ? Math.max(visual.implicitWidth, root.theme.m.statusSlot) + root.theme.m.itemGap : 0
+    }
+    return 0
+  }
+
+  // The active native indicator buttons on this output, for `floating-islands
+  // geometry`. Configured coverage says what is hosted; this says what is
+  // drawn and where it takes the pointer, from the mapped geometry: the
+  // native button as drawn (scaled while its slot opens) inside the slot's
+  // clip, which bounds both painting and input, then cut to the window.
+  // `complete` counts warnings drawn whole, settled and inside the window.
   function describeIndicators() {
     const win = root.Window.window
     const limit = win ? win.width : -1
-    let shown = 0
-    let offscreen = 0
+    const out = { placement: root.indicatorPlacement, shown: 0, complete: 0, transitioning: 0, offscreen: 0, buttons: [] }
     for (let i = 0; i < slots.count; i++) {
-      const cell = slots.itemAt(i)
-      if (!root.isIndicatorSlot(cell) || cell.implicitWidth <= 0) continue
-      shown++
-      if (limit >= 0 && !root.slotInside(cell, limit)) offscreen++
+      const value = root.slotAt(i)
+      if (!root.isIndicatorSlot(value) || value.contentWidth <= 0) continue
+      const geometry = value.geometry(limit)
+      out.shown++
+      if (geometry.transitioning) out.transitioning++
+      if (geometry.offscreen) out.offscreen++
+      if (!geometry.transitioning && !geometry.offscreen && geometry.natural > 0 && geometry.drawn.width + 0.5 >= geometry.natural) out.complete++
+      out.buttons.push(geometry)
     }
-    return { placement: root.indicatorPlacement, shown: shown, offscreen: offscreen }
-  }
-
-  // Whether a slot's drawn content lies within the window's width.
-  function slotInside(slot, limit): bool {
-    const value = slot
-    const left = value.mapToItem(null, value.width - value.trailingGap - value.implicitWidth, 0).x
-    return left >= 0 && left + value.implicitWidth <= limit
+    return out
   }
 
   // Whether a slot (Repeater delegate, typed only as Item) holds a native
@@ -156,6 +205,7 @@ Island {
       required property int index
       required property string wid
       readonly property alias fill: fill
+      readonly property Item visualItem: slot.visual
       readonly property bool replaced: Array.isArray(root.replacedIds) && root.replacedIds.indexOf(slot.moduleName) !== -1
       readonly property bool indicator: slot.moduleName === "omarchy.indicators"
         && !!(slot.registered && slot.registered.metadata && slot.registered.metadata.firstParty === true)
@@ -208,7 +258,7 @@ Island {
         const api = widget ? widget.bar : null
         if (!api) return
         let target = null
-        if (cell.indicator && shown && cell.pointerHovered && (cell.dynamicIndicator || !("centerSectionRevealHeld" in api))) {
+        if (cell.indicator && shown && cell.pointerHovered && !cell.pressWithdrawn && (cell.dynamicIndicator || !("centerSectionRevealHeld" in api))) {
           const point = cell.pointerScene
           const targets = api.clickTargets
           for (let k = 0; k < targets.length; k++) {
@@ -234,6 +284,92 @@ Island {
 
       objectName: "hostedSlot"
 
+      // ------------------------------------------------ held press safety
+      //
+      // A press stays with the item it began on (Qt's grab), and the native
+      // MouseArea decides `clicked` from its own hover state, which only a
+      // pointer move updates. So a button moved away under a stationary held
+      // pointer (a neighbour grows, the layout compacts or re-orders) would
+      // still run its action on release, wherever the pointer then is. While
+      // a press is held its drawn box is checked each frame; once the box has
+      // moved and no longer holds the pointer, the press is withdrawn: the
+      // widget is disabled until the release, which makes Qt cancel its grab
+      // (MouseArea.canceled, never clicked), and its tooltip and pressed fill
+      // are cleared. The widget now under the pointer never had the press.
+      // The layout itself is never held back. A pointer the user drags off
+      // and back keeps the native semantics; only relocation withdraws.
+      property bool pressWithdrawn: false
+      property rect pressBox: Qt.rect(0, 0, 0, 0)
+
+      function sceneBox(item: Item): rect {
+        const a = item.mapToItem(null, 0, 0)
+        const b = item.mapToItem(null, item.width, item.height)
+        return Qt.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+      }
+
+      function checkPress() {
+        if (!press.active || cell.pressWithdrawn) return
+        const box = cell.sceneBox(contentBox)
+        if (Math.abs(box.x - cell.pressBox.x) <= 0.5 && Math.abs(box.width - cell.pressBox.width) <= 0.5) return
+        const p = press.point.scenePosition
+        if (p.x >= box.x && p.x < box.x + box.width && p.y >= box.y && p.y < box.y + box.height) return
+        cell.withdrawPress()
+      }
+
+      function withdrawPress() {
+        cell.pressWithdrawn = true
+        const widget = slot.registeredItem
+        const api = widget ? widget.bar : null
+        if (api) {
+          const targets = api.clickTargets || []
+          for (let k = 0; k < targets.length; k++) {
+            let ancestor = targets[k] ? targets[k].parent : null
+            while (ancestor && ancestor !== widget) ancestor = ancestor.parent
+            if (ancestor) api.hideTooltip(targets[k])
+          }
+        }
+        cell.updateIndicatorTooltip()
+      }
+
+      Connections {
+        target: press
+        function onActiveChanged() {
+          cell.pressWithdrawn = false
+          if (press.active) cell.pressBox = cell.sceneBox(contentBox)
+          else if (cell.indicator) indicatorTooltipSettle.restart()
+        }
+      }
+
+      FrameAnimation {
+        running: press.active && !cell.pressWithdrawn
+        onTriggered: cell.checkPress()
+      }
+
+      // This slot's active warning as drawn and as it takes the pointer, in
+      // window coordinates (see describeIndicators).
+      function geometry(limit: real): var {
+        const box = cell.sceneBox(contentBox)
+        const visual = slot.visual
+        const button = visual ? cell.sceneBox(visual) : Qt.rect(box.x, box.y, 0, 0)
+        const left = Math.max(box.x, button.x)
+        const right = Math.min(box.x + box.width, button.x + button.width)
+        const drawn = { x: left, width: Math.max(0, right - left) }
+        const hitLeft = limit >= 0 ? Math.max(0, left) : left
+        const hitRight = limit >= 0 ? Math.min(limit, right) : right
+        const hit = { x: hitLeft, width: Math.max(0, hitRight - hitLeft) }
+        return {
+          id: cell.wid.indexOf("#") !== -1 ? cell.wid.slice(cell.wid.indexOf("#") + 1) : cell.wid,
+          // The native button's own width (its MouseArea), unscaled.
+          natural: visual ? visual.width : 0,
+          drawn: drawn,
+          hit: hit,
+          scale: cell.contentScale,
+          transitioning: cell.growDeficit > 0 || cell.shrinkExtra > 0,
+          offscreen: hit.width + 0.5 < drawn.width || drawn.width <= 0,
+          pressWithdrawn: cell.pressWithdrawn
+        }
+      }
+
       function describe() {
         return {
           id: slot.moduleName,
@@ -242,6 +378,8 @@ Island {
           live: slot.registered !== null && !!slot.registered.component,
           loader: slot.status,
           visible: cell.shown,
+          replaced: cell.replaced,
+          pressWithdrawn: cell.pressWithdrawn,
           idleReveal: cell.idleReveal,
           width: cell.contentWidth,
           drawnWidth: cell.width,
@@ -332,7 +470,8 @@ Island {
 
           anchors.fill: parent
           radius: root.theme.m.buttonRadius
-          color: press.active ? root.theme.pressed : (cell.pointerHovered ? root.theme.hover : "transparent")
+          color: cell.pressWithdrawn ? "transparent"
+            : (press.active ? root.theme.pressed : (cell.pointerHovered ? root.theme.hover : "transparent"))
 
           Behavior on color { ColorAnimation { duration: root.theme.fast; easing.type: Easing.OutCubic } }
         }
@@ -376,6 +515,8 @@ Island {
           // Visibility must not depend on width: the width reads the widget's
           // effective visibility, which a hidden Loader would force to false.
           visible: status === Loader.Ready
+          // Disabled only between a withdrawn press and its release (above).
+          enabled: !cell.pressWithdrawn
           // The 4.5 widget also has a HoverHandler on its root Item. Give
           // that root the strip's width. Newer widgets reach left of the
           // zero-width origin with their own out-of-bounds handler.

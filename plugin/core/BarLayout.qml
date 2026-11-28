@@ -107,28 +107,69 @@ Item {
   onDemandsChanged: Qt.callLater(root.updateTier)
   onScreenWidthChanged: Qt.callLater(root.updateTier)
 
-  // Space remaining on the right side between the hosted island and the
-  // centred clock, so MediaIsland yields optional metadata smoothly when the
-  // tray expands and restores it when the tray collapses.
-  readonly property real mediaAvailableWidth: screenWidth > 0
-    ? Math.max(0, Math.floor(Layout.sideBudget(screenWidth, clock.maxDemandFor(tier), m) - hostedWidth - (hostedWidth > 0 ? m.groupGap : 0)))
-    : -1
+  // ----------------------------------------------------- responsive layout
+  //
+  // Like a flex row with fixed and flexible items (docs/COMPATIBILITY.md,
+  // "Responsive layout"). The launcher (workspaces) and the hosted island
+  // (status, critical warnings, Control Center, Battery) keep their natural
+  // width and never overlap; the clock stays centred while it clears them,
+  // else shifts whole into the room between them (Layout.placeClock), drops
+  // its weekday and date through maximumWidth, and is hidden rather than drawn
+  // over a neighbour. The title and media islands are flexible: each takes
+  // what is left on its side and is hidden below its useful minimum.
 
-  // Actual visible right-group width (not expanded-media reservation), so
-  // ClockIsland only constrains when a visible right-side island would
-  // actually encroach on the centred clock.
-  readonly property real actualRightWidth: hostedWidth + (mediaIsland.visible ? (hostedWidth > 0 ? m.groupGap : 0) + mediaIsland.implicitWidth : 0)
-  readonly property real clockAvailableWidth: screenWidth > 0
-    ? Layout.maxCenterWidth(screenWidth, leftWidth, actualRightWidth, m)
-    : -1
-  readonly property real activeClockWidth: {
-    var natural = clock.demandFor(tier)
-    var capped = clockAvailableWidth >= 0 ? Math.min(natural, clockAvailableWidth) : natural
-    return Math.max(capped, Math.ceil(clock.implicitWidth))
-  }
-  readonly property real titleMaxWidth: titleWanted
-    ? Layout.titleWidth(tier, screenWidth, { center: activeClockWidth, leftFixed: demands[tier].leftFixed }, m)
+  readonly property real leftEnd: m.sideMargin + leftWidth
+  readonly property real rightStart: screenWidth - m.sideMargin - hostedWidth
+  // The time alone, without seconds: the narrowest clock worth showing.
+  readonly property real clockMinimum: clock.demandForSlot("minimal", clock.compactTimeSlot)
+  readonly property var clockPlacement: Layout.placeClock(screenWidth, leftEnd, rightStart, clock.maxDemandFor(tier), clockMinimum, m)
+  readonly property bool clockShown: clockPlacement.visible
+  onClockShownChanged: if (!clockShown) clock.close()
+
+  readonly property real clockAvailableWidth: screenWidth > 0 ? clockPlacement.maxWidth : -1
+  readonly property real titleMaxWidth: titleWanted && clockShown
+    ? Math.max(0, Math.floor(Math.min(m.titleMax[tier] || 0, clockPlacement.left - clockPlacement.spacing - leftEnd - m.groupGap)))
     : 0
+  // The media island's room between the clock and the hosted island; it
+  // yields its metadata, then hides, as the room shrinks.
+  readonly property real mediaAvailableWidth: screenWidth <= 0 ? -1
+    : (clockShown ? Math.max(0, Math.floor(rightStart - (hostedWidth > 0 ? m.groupGap : 0) - clockPlacement.right - clockPlacement.spacing)) : 0)
+
+  // Redundant status shortcuts are temporarily drawn at zero width (as
+  // `replacedIds`, so each stays mounted with its hotkey, native monitoring
+  // and panel) when the room between the launcher and the hosted island is
+  // too narrow for the time-only clock. Only while the Control Center offers
+  // each one's function, in this order: an optional Displays button,
+  // Bluetooth, Wi-Fi, then the stock audio button. Per output; restored one at
+  // a time with hysteresis.
+  readonly property var shortcutOrder: ["omarchy.monitor", "omarchy.bluetooth", "omarchy.network", "omarchy.audio"]
+  readonly property var shortcutCandidates: {
+    if (!bar.settings.controlCenter) return []
+    const entries = Array.isArray(bar.hostedPresentation) ? bar.hostedPresentation : []
+    const replaced = Array.isArray(bar.replacedHostedIds) ? bar.replacedHostedIds : []
+    return shortcutOrder.filter(function(id) {
+      return replaced.indexOf(id) === -1 && entries.some(function(entry) { return entry && entry.id === id })
+    })
+  }
+  property int shortcutsHidden: 0
+  readonly property var responsiveHiddenIds: shortcutCandidates.slice(0, Math.min(shortcutsHidden, shortcutCandidates.length))
+  readonly property real clockDeficit: clockMinimum - (rightStart - leftEnd - 2 * m.groupGap)
+
+  function updateShortcuts() {
+    if (root.screenWidth <= 0) return
+    const count = root.shortcutCandidates.length
+    const level = Math.min(root.shortcutsHidden, count)
+    const restore = level > 0 ? hosted.presentedWidth(root.shortcutCandidates[level - 1]) : 0
+    root.shortcutsHidden = Layout.shortcutLevel(level, count, root.clockDeficit, restore, root.m.hysteresis)
+  }
+  onClockDeficitChanged: Qt.callLater(root.updateShortcuts)
+  onShortcutCandidatesChanged: Qt.callLater(root.updateShortcuts)
+
+  // The hosted island does not fit right of the launcher even with every
+  // redundant shortcut hidden: a native widget wider than the output allows.
+  // Reported, never hidden by drawing order (docs/COMPATIBILITY.md).
+  readonly property real hostedRoom: screenWidth - 2 * m.sideMargin - leftWidth - m.groupGap
+  readonly property bool hostedOverflow: screenWidth > 0 && hostedWidth > hostedRoom
 
   // -------------------------------------------------------------- islands
 
@@ -173,7 +214,8 @@ Item {
     bar: root.bar.nativeBar
     localeTag: root.bar.localeTag
     reach: root.reach
-    x: Math.round((root.width - width) / 2)
+    visible: root.clockShown
+    x: Math.round(root.clockPlacement.center - width / 2)
     y: root.islandY
     onCycleFormatRequested: root.bar.cycleClockFormat()
     onTimezoneRequested: root.bar.openTimezoneSelector()
@@ -211,11 +253,13 @@ Item {
       registry: root.bar.barWidgetRegistry
       screenName: root.screenName
       dynamicIndicators: root.bar.settings.controlCenter
-      // The whole output: the island is anchored by its right edge.
-      availableWidth: root.width > 0 ? root.width - 2 * root.m.sideMargin : -1
+      // Right of the launcher: the island is anchored by its right edge, and
+      // its critical warnings must be neither off the output nor over the
+      // workspaces.
+      availableWidth: root.screenWidth > 0 ? root.hostedRoom : -1
       control: root.bar.settings.controlCenter ? controlCenterEntry : null
       trailing: root.bar.settings.controlCenter ? batteryEntry : null
-      replacedIds: root.bar.replacedHostedIds
+      replacedIds: root.bar.replacedHostedIds.concat(root.responsiveHiddenIds)
     }
   }
 
@@ -279,14 +323,16 @@ Item {
     return root.screenName
   }
 
+  // The calendar opens from the clock it is anchored to; while the layout
+  // has no room for the clock on this output it does not open here.
   function toggleCalendar() {
-    clock.toggle()
+    if (root.clockShown || clock.opened) clock.toggle()
   }
 
   // The shell's summon/hide of omarchy.clock (logic/Routes.js).
   readonly property bool calendarOpened: clock.opened
   function openCalendar() {
-    clock.open()
+    if (root.clockShown) clock.open()
     return clock.opened
   }
   function closeCalendar() {
@@ -351,6 +397,21 @@ Item {
         hosted: hosted.empty ? null : { x: rightGroup.x + hosted.x, y: root.islandY, width: hosted.width, height: hosted.height }
       },
       mediaState: mediaIsland.mediaState,
+      // What the responsive layout did on this output: where the clock went,
+      // which flexible islands and redundant shortcuts it hid, and whether a
+      // hosted widget is wider than the output allows (a reported limitation).
+      layout: {
+        clock: root.clockPlacement.placement,
+        clockMaxWidth: root.clockPlacement.maxWidth,
+        titleShown: title.visible,
+        mediaShown: mediaIsland.visible,
+        mediaFits: mediaIsland.fits,
+        shortcutsHidden: root.responsiveHiddenIds,
+        hostedOverflow: root.hostedOverflow,
+        hostedRoom: root.hostedRoom,
+        // The narrowest output this content fits with the time-only clock.
+        minimumWidth: Math.ceil(2 * root.m.sideMargin + root.leftWidth + 2 * root.m.groupGap + root.clockMinimum + root.hostedWidth)
+      },
       // Active native indicator buttons on this output and whether all of
       // them are inside it (criticalIndicatorCoverage is configuration only).
       indicators: hosted.describeIndicators(),

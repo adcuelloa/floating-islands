@@ -195,3 +195,75 @@ test("tier recovery breaks hysteresis deadlock when returning to collapsed tray 
   assert.equal(Layout.recoveryHysteresis(24, 17), 17);
   assert.equal(Layout.recoveryHysteresis(24, undefined), 24);
 });
+
+// --------------------------------------------------- clock placement (CC8.6.3)
+
+test("placeClock keeps the clock centred while both neighbours clear it", () => {
+  const p = Layout.placeClock(1536, 300, 1100, 175, 60, m);
+  assert.equal(p.placement, "centered");
+  assert.equal(p.center, 768);
+  assert.equal(p.spacing, m.centerClearance);
+  assert.ok(p.left >= 300 + m.centerClearance && p.right <= 1100 - m.centerClearance);
+});
+
+test("placeClock shifts the whole clock into the room there is (650 px, wide status)", () => {
+  // CC8.6.2: launcher ends at 219, hosted starts at 320; the 54 px clock no
+  // longer fits centred (298..352) but fits in the gap.
+  const p = Layout.placeClock(650, 219, 320, 54, 54, m);
+  assert.equal(p.visible, true);
+  assert.equal(p.placement, "shifted");
+  assert.ok(p.right <= 320 - p.spacing, JSON.stringify(p));
+  assert.ok(p.left >= 219 + p.spacing, JSON.stringify(p));
+  assert.ok(p.maxWidth >= 54);
+});
+
+test("placeClock narrows the gaps toward the group gap only when the clearance does not fit", () => {
+  const room = 54 + 2 * m.groupGap + 4;
+  const p = Layout.placeClock(650, 200, 200 + room, 54, 54, m);
+  assert.equal(p.spacing, m.groupGap + 2);
+  assert.equal(Layout.placeClock(650, 200, 200 + 54 + 2 * m.groupGap, 54, 54, m).spacing, m.groupGap);
+  assert.equal(Layout.placeClock(650, 100, 600, 54, 54, m).spacing, m.centerClearance);
+  assert.ok(p.left >= 200 + m.groupGap && p.right <= 200 + room - m.groupGap);
+});
+
+test("placeClock lets a narrower clock take a box smaller than its reserve", () => {
+  const p = Layout.placeClock(650, 200, 330, 150, 54, m);
+  assert.equal(p.visible, true);
+  assert.equal(p.maxWidth, 130 - 2 * m.groupGap);
+});
+
+test("placeClock hides the clock rather than draw it over a neighbour", () => {
+  const p = Layout.placeClock(650, 219, 219 + 54 + 2 * m.groupGap - 1, 54, 54, m);
+  assert.equal(p.visible, false);
+  assert.equal(p.placement, "hidden");
+  assert.equal(p.maxWidth, 0);
+  assert.equal(Layout.placeClock(650, 300, 200, 54, 54, m).visible, false, "fixed islands already collide");
+  assert.equal(Layout.placeClock(0, 0, 0, 54, 54, m).visible, false);
+});
+
+test("placeClock never moves the box for widths around the reserve (no jitter)", () => {
+  let last = null;
+  for (let right = 400; right >= 300; right--) {
+    const p = Layout.placeClock(650, 219, right, 60, 54, m);
+    if (!p.visible) break;
+    assert.ok(p.right <= right - p.spacing + 1e-9);
+    if (last && last.visible) assert.ok(p.center <= last.center + 1e-9, "the clock only moves away from the growing side");
+    last = p;
+  }
+});
+
+test("shortcutLevel hides one at a time and restores with hysteresis", () => {
+  assert.equal(Layout.shortcutLevel(0, 3, 10, 0, 24), 1);
+  assert.equal(Layout.shortcutLevel(3, 3, 10, 32, 24), 3, "nothing left to hide");
+  assert.equal(Layout.shortcutLevel(2, 3, -40, 32, 24), 2, "within the hysteresis");
+  assert.equal(Layout.shortcutLevel(2, 3, -56, 32, 24), 1, "fits with the hysteresis to spare");
+  assert.equal(Layout.shortcutLevel(0, 3, -500, 32, 24), 0);
+  assert.equal(Layout.shortcutLevel(5, 3, -500, 32, 24), 2, "clamped, then restored");
+  // Threshold stabilisation: hiding then restoring settles.
+  let level = 0;
+  const width = 32;
+  /** @param {number} lvl */
+  const room = (lvl) => 50 + lvl * width - 70; // deficit = 70 - (50 + lvl*width)
+  for (let i = 0; i < 8; i++) level = Layout.shortcutLevel(level, 4, -room(level), width, 24);
+  assert.equal(level, 1);
+});

@@ -957,7 +957,13 @@ Item {
       wait(200)
       compare(assertOnOutput(island, barPreview, "crowded"), 3)
       compare(island.indicatorPlacement, "trailing", "the indicators moved next to the anchored edge")
-      compare(island.describeIndicators(), { placement: "trailing", shown: 3, offscreen: 0 }, "reachability diagnostics")
+      const reach = island.describeIndicators()
+      compare([reach.placement, reach.shown, reach.complete, reach.transitioning, reach.offscreen], ["trailing", 3, 3, 0, 0], "reachability diagnostics")
+      for (const button of reach.buttons) {
+        verify(button.hit.x >= 0 && button.hit.x + button.hit.width <= barPreview.width, button.id + " hit target on the output")
+        verify(button.natural > 0, button.id + " has a native button")
+        fuzzyCompare(button.hit.width, button.natural, 0.5, button.id + " hit target is the whole native button")
+      }
       // The order: the other widgets, then the three buttons right before
       // the Control Center, next to the anchored edge.
       const keys = island.describeSlots().filter(function(d) { return d.width > 0 }).map(function(d) { return d.key })
@@ -1039,18 +1045,25 @@ Item {
         assertOnOutput(island, barPreview, "opening near the limit")
       }
       save(barPreview, "cc861-04-threshold-trailing-synthetic")
-      dyn("ScreenRecording").broadcast("refresh")
-      settle(false, false)
-      tryCompare(dyn("ScreenRecording"), "implicitWidth", 0)
-      // Idle with less than a status slot to spare: the placement holds
+      // Active with less than a status slot to spare: the placement holds
       // (hysteresis), so a width at the limit does not flip it back and forth.
+      const limitWidth = scene.siblingWidth
+      scene.siblingWidth = limitWidth - testTheme.m.statusSlot / 2
       wait(400)
       compare(island.indicatorPlacement, "trailing", "holds within the hysteresis")
-      // With a status slot to spare, the leading placement returns.
-      scene.siblingWidth -= testTheme.m.statusSlot
+      // With a status slot to spare, the configured placement returns.
+      scene.siblingWidth = limitWidth - 2 * testTheme.m.statusSlot
       tryCompare(island, "indicatorPlacement", "leading")
       wait(300)
       compare(island.indicatorPlacement, "leading", "no flip back")
+      // With no warning active there is nothing to relocate: the configured
+      // order stays.
+      dyn("ScreenRecording").broadcast("refresh")
+      settle(false, false)
+      tryCompare(dyn("ScreenRecording"), "implicitWidth", 0)
+      scene.siblingWidth = limitWidth
+      wait(300)
+      compare(island.indicatorPlacement, "leading", "idle keeps the configured order")
     }
 
     // Two outputs share the hosting; each island decides for its own width.

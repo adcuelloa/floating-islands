@@ -99,8 +99,13 @@ Island {
       root.service.runAction(action, false, root.service.playerKey(root.player))
   }
 
-  visible: hasMedia && tier !== "minimal"
+  // Flexible: hidden while its side has no room for it expanded, so it never
+  // covers the clock or the hosted island. The player and its state are
+  // untouched; the Control Center's media card keeps the controls.
+  readonly property bool fits: maximumWidth < 0 || maximumWidth >= demandFor(tier === "full" ? "compact" : tier)
+  visible: hasMedia && tier !== "minimal" && fits
   onHasMediaChanged: if (!hasMedia) { root.pinned = false; root.previewing = false }
+  onFitsChanged: if (!fits) { root.pinned = false; root.previewing = false }
 
   HoverHandler {
     id: hover
