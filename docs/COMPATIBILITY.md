@@ -338,12 +338,43 @@ sudo, Screen recording, Remote session and Reminder. Each is a separate
 status button in its own slot, with the standard footprint, hover and
 pressed fill, hit target, native tooltip and native action. The indicators
 keep native state, glyphs, probes, refresh (`omarchy.indicators refresh`
-fans out to every instance) and registration. Each indicator is still created
-once per native block, as it is in a single instance, so no probe, process
-or subscription is added. An explicit `items` or legacy `indicators` list
-keeps its indicators, order and per-item settings. Other instance settings
-are copied to each part. `Settings.DEFAULT_INDICATOR_IDS` mirrors the native
-default inventory, and the contract fails when upstream changes it.
+fans out to every instance) and registration. An explicit `items` or legacy
+`indicators` list keeps its indicators, order and per-item settings. Other
+instance settings are copied to each part. Only indicators of the native
+inventory become parts, each once, so a group yields at most seven slots.
+An unknown id has no native indicator file in either presentation.
+`Settings.DEFAULT_INDICATOR_IDS` mirrors the native default inventory, and
+the contract fails when upstream changes it.
+
+*Capacity* is charged per configured indicator group, as before splitting,
+so the per-indicator slots never displace a configured widget
+(`MAX_HOSTED`). Coverage reports `excluded_subset`, not `dropped_capacity`,
+when an explicit list names no native indicator.
+
+*Costs.* In steady state each indicator has one native copy per block,
+probes on the same native triggers, and refreshes once per
+`omarchy.indicators refresh`, as in a single instance. At mount, a native
+`omarchy.indicators` instance builds its default inventory before any host
+can set its settings: Omarchy's own bar injects settings after the widget
+completes, and a registry component offers no earlier hook. The host injects
+`settings` before `bar` for this widget, so Passwordless sudo and Screen
+recording, which wait for a bar, probe only the configured indicators.
+Reminder probes on construction regardless. Measured with the native fixture
+when mounting the default Control Center inventory, these are the subprocess
+starts per output, as sudo / recording / reminder:
+
+| Presentation | Starts | Expected | Default-inventory extra |
+| --- | --- | --- | --- |
+| Grouped, one instance, before (CC8.2.1, CC8.5) | 6 (2/2/2) | 3 | 3 |
+| Grouped, one instance | 4 (1/1/2) | 3 | 1 reminder |
+| Split, four instances, before (CC8.5) | 15 (5/5/5) | 3 | 12 |
+| Split, four instances | 7 (1/1/5) | 3 | 4 reminder |
+
+Each extra is a read-only `omarchy-reminder show --json`. A Control Center
+toggle mounts the other presentation with the same costs. The slots it
+removes no longer reconfigure on their way out. Before this fix they
+received empty settings for an instant and probed the whole default
+inventory.
 
 **Active only, including on hover.** The slot's own hover handler blocks
 hover from reaching the native widget. That handler is a `HoverHandler`
@@ -366,10 +397,29 @@ left. Every widget to the right of the indicators keeps its position.
 When a button closes, the remaining buttons to its right stay put. Buttons
 to its left move right into the space it frees, once the 160 ms close ends.
 
+*Crowded output.* The island's leading edge is where the indicators lead.
+When the island is wider than its output allows (`availableWidth`, the
+output less both side margins), that edge leaves the screen. On such an
+output the indicator slots move to the end of the hosted widgets, right
+before the Control Center and next to the anchored edge
+(`Settings.indicatorsLast`). The slots are moved, not recreated, so native
+monitoring continues. The two placements share their drawn width, apart
+from a few pixels of gap. The leading placement returns once a status slot
+of width is to spare. This hysteresis keeps a width near the limit from
+flipping the order. Each output decides for its own width. The tray, media
+and clock yield as they already do. In the trailing placement the
+indicators stay on screen while the indicators, the widgets after them and
+the Control Center and Battery fit on the output. An output narrower than
+that cannot show them all. `floating-islands geometry` reports, per output,
+`indicators: { placement, shown, offscreen }` from the drawn positions.
+That is reachability, which `criticalIndicatorCoverage` (configuration only)
+does not establish. A non-zero `offscreen` is a warning that cannot be seen.
+
 **Transitions.** A slot that opens from nothing widens over 200 ms. The
 native button is drawn whole from the first frame, scaled to the room
-already open, so the warning is visible and actionable immediately and is
-never clipped or drawn over a neighbour. Its hit box scales with it. The
+already open. It is never clipped or drawn over a neighbour. Its
+legibility and its hit box grow with the transition and reach full size at
+its end. The
 native button's own 140 ms opacity fade runs too. Closing takes 160 ms. The
 button is gone at once and only the emptied space shrinks. Both use
 `OutCubic` through `Style.duration`, so with animations off every change is

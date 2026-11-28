@@ -210,3 +210,63 @@ test("Displays is hidden by default with the Control Center and kept mounted", (
   assert.deepEqual(plain(Settings.replacedIds(read({ controlCenter: true, hosted: ["omarchy.monitor"] }), true)), ["omarchy.power"]);
   assert.equal(read({ showDisplays: "yes" }).showDisplays, false);
 });
+
+// CC8.6 review, finding C: splitting the indicator presentation must not
+// spend the configured widget budget.
+test("per-indicator slots do not displace configured widgets", () => {
+  const right = Array.from({ length: 23 }, (_, i) => i === 22 ? "omarchy.network" : "user.widget" + i);
+  const hostedIds = (config, cc) => {
+    const settings = Settings.read({ ...config, islands: { controlCenter: cc } }, "islands");
+    return plain(Settings.hostedEntries(config, settings));
+  };
+  const one = { layout: { centerBegin: [{ id: "omarchy.indicators" }], right } };
+  for (const cc of [false, true]) {
+    const entries = hostedIds(one, cc);
+    assert.deepEqual(entries.filter((e) => e.id !== "omarchy.indicators").map((e) => e.id), right,
+      `all 23 configured widgets hosted (controlCenter ${cc})`);
+  }
+  assert.equal(hostedIds(one, true).filter((e) => e.id === "omarchy.indicators").length, 4, "four slots, one group");
+
+  // Seven default groups: capacity is charged per group, as before splitting.
+  const seven = { layout: { centerBegin: Array.from({ length: 7 }, () => ({ id: "omarchy.indicators" })), right } };
+  const before = hostedIds(seven, false).filter((e) => e.id !== "omarchy.indicators").length;
+  const after = hostedIds(seven, true).filter((e) => e.id !== "omarchy.indicators").length;
+  assert.equal(before, Settings.MAX_HOSTED - 7);
+  assert.equal(after, before, "the same widgets as the grouped presentation");
+  assert.equal(hostedIds(seven, true).filter((e) => e.id === "omarchy.indicators").length, 28, "slots bounded by the native inventory per group");
+
+  // A group never yields more slots than the native inventory has indicators.
+  const long = { layout: { centerBegin: [{ id: "omarchy.indicators", items: [
+    ...Settings.DEFAULT_INDICATOR_IDS, ...Settings.DEFAULT_INDICATOR_IDS, "Unknown", "Other" ] }], right: [] } };
+  assert.equal(hostedIds(long, true).length, Settings.DEFAULT_INDICATOR_IDS.length);
+});
+
+test("coverage classifies an explicit list with no valid indicator as an excluded subset", () => {
+  const config = (items) => ({ layout: { centerBegin: [{ id: "omarchy.indicators", items }], right: ["omarchy.network"] } });
+  const coverage = (barConfig, cc) => {
+    const settings = Settings.read({ ...barConfig, islands: { controlCenter: cc } }, "islands");
+    return plain(Settings.criticalIndicatorCoverage(barConfig, settings, plain(Settings.hostedEntries(barConfig, settings))));
+  };
+  for (const cc of [false, true]) {
+    const invalid = coverage(config(["../x", "Unknown"]), cc);
+    assert.equal(invalid.status, "excluded_subset", `invalid-only list (controlCenter ${cc})`);
+    assert.deepEqual(invalid.coveredCritical.filter((id) => id !== "Unknown"), cc ? [] : []);
+  }
+  assert.equal(coverage(config(["ScreenRecording"]), true).status, "excluded_subset", "a valid subset is still a subset");
+  assert.equal(coverage(config(["PasswordlessSudo", "ScreenRecording", "RemoteSession"]), true).status, "covered");
+  // Two groups, one of them invalid-only: the valid group is hosted, nothing was lost to capacity.
+  const two = { layout: { centerBegin: [{ id: "omarchy.indicators" }, { id: "omarchy.indicators", items: ["../x"] }] } };
+  assert.equal(coverage(two, true).status, "covered");
+  assert.equal(coverage(two, true).hostedCount, 1);
+});
+
+test("indicatorsLast moves only the indicator slots to the end, keeping both orders", () => {
+  const entries = [
+    { id: "omarchy.indicators", key: "omarchy.indicators#PasswordlessSudo" },
+    { id: "omarchy.indicators", key: "omarchy.indicators#ScreenRecording" },
+    { id: "user.agents" }, { id: "omarchy.bluetooth" }, { id: "omarchy.monitor" },
+  ];
+  assert.deepEqual(plain(Settings.indicatorsLast(entries)).map((e) => e.key || e.id),
+    ["user.agents", "omarchy.bluetooth", "omarchy.monitor", "omarchy.indicators#PasswordlessSudo", "omarchy.indicators#ScreenRecording"]);
+  assert.deepEqual(plain(Settings.indicatorsLast([])), []);
+});

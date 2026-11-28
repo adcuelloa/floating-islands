@@ -12,7 +12,9 @@ import "../../../plugin/widgets"
 Item {
   id: scene
   width: 650
-  height: 1040
+  height: 1160
+  // The hosted sibling's width, to crowd the output (CC8.6 finding A).
+  property real siblingWidth: 44
 
   Theme { id: testTheme }
 
@@ -92,7 +94,7 @@ Item {
   Component {
     id: siblingComponent
     Item {
-      implicitWidth: 44
+      implicitWidth: scene.siblingWidth
       implicitHeight: 32
       Text {
         anchors.centerIn: parent
@@ -282,6 +284,27 @@ Item {
     }
   }
 
+  // A second, narrower output sharing the hosting coordinator.
+  Rectangle {
+    id: narrowPreview
+    y: 1040
+    width: 420
+    height: 114
+    color: testTheme.background
+
+    HostedIsland {
+      id: narrow
+      anchors.right: parent.right
+      anchors.rightMargin: 14
+      y: 44
+      theme: testTheme
+      hosting: hosting
+      registry: registry
+      screenName: "fixture-narrow"
+      entries: []
+    }
+  }
+
   TestCase {
     name: "InstalledNativeIndicators"
     when: windowShown
@@ -333,7 +356,7 @@ Item {
       if (Native.FixtureConfig.evidence === "") return
       pendingFrames++
       barPreview.grabToImage(function(result) {
-        result.saveToFile(Native.FixtureConfig.evidence + "/cc85-" + label + "-" + String(n).padStart(2, "0") + ".png")
+        result.saveToFile(Native.FixtureConfig.evidence + "/cc861-" + label + "-" + String(n).padStart(2, "0") + ".png")
         pendingFrames--
       })
     }
@@ -369,6 +392,11 @@ Item {
       island.control = null
       island.entries = []
       second.entries = []
+      narrow.entries = []
+      narrow.dynamicIndicators = false
+      if ("availableWidth" in island) island.availableWidth = -1
+      if ("availableWidth" in narrow) narrow.availableWidth = -1
+      scene.siblingWidth = 44
       wait(25)
     }
 
@@ -540,11 +568,15 @@ Item {
     }
 
     // The native instance that shows one indicator.
-    function dyn(name) {
+    function dyn(name, within) {
+      const owner = within || island
       const widgets = hosting.itemsFor("omarchy.indicators")
       for (const widget of widgets) {
         const entries = widget.indicatorEntries
-        if (entries.length === 1 && widget.entryId(entries[0]) === name) return widget
+        if (entries.length !== 1 || widget.entryId(entries[0]) !== name) continue
+        let p = widget
+        while (p && p !== owner) p = p.parent
+        if (p) return widget
       }
       return null
     }
@@ -884,6 +916,244 @@ Item {
       save(barPreview, "cc85-07-native-restored-hover-synthetic")
       mouseMove(scene, 4, 4)
       tryCompare(widget, "revealInactiveIndicators", false)
+    }
+
+    // ------------------------------- CC8.6 finding A: output boundaries
+
+    // Active indicator glyphs drawn by one island, in its preview's (the
+    // output's) coordinates.
+    function activeGlyphs(owner) {
+      const out = []
+      for (const id of dynamicIds) {
+        const widget = dyn(id, owner)
+        if (!widget) continue
+        for (const glyph of visibleGlyphs(widget)) if (glyph.indicatorBlock === "active") out.push(glyph)
+      }
+      return out
+    }
+
+    function assertOnOutput(owner, output, label) {
+      const glyphs = activeGlyphs(owner)
+      for (const glyph of glyphs) {
+        const a = glyph.mapToItem(output, 0, 0)
+        const b = glyph.mapToItem(output, glyph.width, glyph.height)
+        verify(Math.min(a.x, b.x) >= 0 && Math.max(a.x, b.x) <= output.width,
+          label + ": " + glyph.moduleName + " at " + Math.round(Math.min(a.x, b.x)) + "…" + Math.round(Math.max(a.x, b.x)) + " outside the " + output.width + " px output")
+      }
+      return glyphs.length
+    }
+
+    function setAvailable(owner, output) {
+      if ("availableWidth" in owner) owner.availableWidth = output.width - 2 * 14
+    }
+
+    // Codex's case: a 650 px output and a 625 px hosted sibling.
+    function test_crowdedOutputKeepsCriticalOnScreen() {
+      enterDynamic()
+      setAvailable(island, barPreview)
+      scene.siblingWidth = 625
+      activate(true, true, true)
+      for (const id of ["PasswordlessSudo", "ScreenRecording", "RemoteSession"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      wait(200)
+      compare(assertOnOutput(island, barPreview, "crowded"), 3)
+      compare(island.indicatorPlacement, "trailing", "the indicators moved next to the anchored edge")
+      compare(island.describeIndicators(), { placement: "trailing", shown: 3, offscreen: 0 }, "reachability diagnostics")
+      // The order: the other widgets, then the three buttons right before
+      // the Control Center, next to the anchored edge.
+      const keys = island.describeSlots().filter(function(d) { return d.width > 0 }).map(function(d) { return d.key })
+      compare(keys, ["fixture.sibling", "omarchy.bluetooth", "omarchy.network", "fixture.audio",
+        "omarchy.indicators#PasswordlessSudo", "omarchy.indicators#ScreenRecording", "omarchy.indicators#RemoteSession"])
+      save(barPreview, "cc861-01-crowded-trailing-synthetic")
+
+      // Native hit targets and actions in the constrained layout.
+      const recording = activeButton(dyn("ScreenRecording"), "ScreenRecording")
+      const at = recording.mapToItem(barPreview, recording.width / 2, recording.height / 2)
+      verify(at.x > 0 && at.x < barPreview.width)
+      mouseMove(barPreview, at.x, at.y)
+      tryCompare(bar, "tooltip", "bar.stopRecording")
+      save(barPreview, "cc861-02-crowded-hover-synthetic")
+      mouseClick(barPreview, at.x, at.y)
+      tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"])
+      mouseMove(scene, 4, 4)
+
+      // Back to a normal width: the leading placement returns, same instances.
+      const instance = dyn("ScreenRecording")
+      scene.siblingWidth = 44
+      tryVerify(function() { return island.indicatorPlacement === "leading" }, 1000)
+      compare(dyn("ScreenRecording"), instance, "moved, not recreated")
+      tryCompare(island.describeSlots()[0], "key", "omarchy.indicators#PasswordlessSudo")
+      compare(assertOnOutput(island, barPreview, "normal"), 3)
+      save(barPreview, "cc861-03-normal-leading-synthetic")
+    }
+
+    // The sibling's width sweeps across the limit and back with three
+    // indicators active: every rendered frame keeps them on the output, the
+    // placement settles without flipping back and forth, and the leading
+    // placement returns.
+    function test_crowdedSweepAndThreshold() {
+      enterDynamic()
+      setAvailable(island, barPreview)
+      activate(true, true, true)
+      for (const id of ["PasswordlessSudo", "ScreenRecording", "RemoteSession"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      const row = cellOf(dyn("ScreenRecording")).parent
+      let n = 0
+      for (const w of [44, 200, 300, 340, 360, 380, 400, 440, 520, 625, 520, 440, 400, 380, 360, 340, 300, 44]) {
+        scene.siblingWidth = w
+        const flips = []
+        let last = island.indicatorPlacement
+        const until = Date.now() + 120
+        while (Date.now() < until) {
+          waitForRendering(barPreview, 50)
+          waitForItemPolished(row)
+          if (island.indicatorPlacement !== last) { flips.push(island.indicatorPlacement); last = island.indicatorPlacement }
+          assertOnOutput(island, barPreview, "sibling " + w)
+          if (++n % 3 === 0) frame("sweep", n)
+        }
+        verify(flips.length <= 1, "sibling " + w + ": placement flipped " + JSON.stringify(flips))
+      }
+      tryCompare(island, "indicatorPlacement", "leading")
+      tryVerify(function() { return pendingFrames === 0 }, 5000)
+
+      // Near the limit: idle fits leading; activation needs the trailing
+      // placement; the leading placement returns once the indicators stop.
+      remote.active = false
+      dyn("ScreenRecording").broadcast("refresh")
+      settle(false, false)
+      for (const id of dynamicIds) tryCompare(dyn(id), "implicitWidth", 0)
+      scene.siblingWidth = 44
+      tryCompare(island, "indicatorPlacement", "leading")
+      tryCompare(island, "implicitWidth", idleWidth())
+      const idle = island.implicitWidth
+      scene.siblingWidth = 44 + (island.availableWidth - idle) - testTheme.m.statusSlot / 2
+      tryVerify(function() { return island.implicitWidth <= island.availableWidth }, 1000,
+        "idle " + idle + " now " + island.implicitWidth + " of " + island.availableWidth)
+      wait(50)
+      compare(island.indicatorPlacement, "leading")
+      Commons.Style.reduceMotion = false
+      activate(true, false, false)
+      tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
+      tryVerify(function() { return island.indicatorPlacement === "trailing" }, 1000)
+      const settle_until = Date.now() + 400
+      while (Date.now() < settle_until) {
+        waitForRendering(barPreview, 50)
+        assertOnOutput(island, barPreview, "opening near the limit")
+      }
+      save(barPreview, "cc861-04-threshold-trailing-synthetic")
+      dyn("ScreenRecording").broadcast("refresh")
+      settle(false, false)
+      tryCompare(dyn("ScreenRecording"), "implicitWidth", 0)
+      // Idle with less than a status slot to spare: the placement holds
+      // (hysteresis), so a width at the limit does not flip it back and forth.
+      wait(400)
+      compare(island.indicatorPlacement, "trailing", "holds within the hysteresis")
+      // With a status slot to spare, the leading placement returns.
+      scene.siblingWidth -= testTheme.m.statusSlot
+      tryCompare(island, "indicatorPlacement", "leading")
+      wait(300)
+      compare(island.indicatorPlacement, "leading", "no flip back")
+    }
+
+    // Two outputs share the hosting; each island decides for its own width.
+    function test_crowdedSecondOutput() {
+      enterDynamic()
+      setAvailable(island, barPreview)
+      narrow.dynamicIndicators = true
+      setAvailable(narrow, narrowPreview)
+      narrow.entries = dynamicEntries
+      tryVerify(function() { return dynamicIds.every(function(id) { return dyn(id, narrow) && dyn(id, narrow).bar !== null }) })
+      scene.siblingWidth = 300
+      activate(true, true, true)
+      settle(true, true)
+      for (const id of ["PasswordlessSudo", "ScreenRecording", "RemoteSession"]) {
+        tryCompare(dyn(id), "activeIndicatorIds", [id])
+        tryCompare(dyn(id, narrow), "activeIndicatorIds", [id])
+      }
+      tryVerify(function() { return narrow.indicatorPlacement === "trailing" }, 1000)
+      compare(island.indicatorPlacement, "leading", "the wide output keeps the leading placement")
+      wait(50)
+      compare(assertOnOutput(island, barPreview, "wide output"), 3)
+      compare(assertOnOutput(narrow, narrowPreview, "narrow output"), 3)
+      save(narrowPreview, "cc861-05-narrow-output-synthetic")
+      save(barPreview, "cc861-06-wide-output-synthetic")
+    }
+
+    // ------------------------- CC8.6 finding B: native startup probes
+
+    function probeCounts() {
+      const out = {}
+      for (const c of ProcessTrap.commands) {
+        const key = c.slice(0, 2).join(" ")
+        out[key] = (out[key] || 0) + 1
+      }
+      return out
+    }
+
+    function mountCount(entries) {
+      second.entries = []
+      wait(30)
+      ProcessTrap.clear()
+      second.entries = entries
+      tryVerify(function() { return hosting.itemsFor("omarchy.indicators").filter(function(w) {
+        let p = w; while (p && p !== second) p = p.parent; return !!p && w.bar !== null }).length === entries.length })
+      wait(80)
+      return probeCounts()
+    }
+
+    // Measured native subprocess starts when mounting the default Control
+    // Center inventory: grouped (one instance, four items) and split (one
+    // instance per item). Each probing indicator (Sudo, Screen recording,
+    // Reminder) probes once; each native instance also probes Reminder once
+    // while it builds its default inventory, before any host can set its
+    // settings.
+    function test_startupProbeCounts() {
+      island.entries = []
+      wait(30)
+      const grouped = mountCount([{ id: "omarchy.indicators", settings: { items: dynamicIds } }])
+      const split = mountCount(dynamicIds.map(function(id) {
+        return { id: "omarchy.indicators", key: "omarchy.indicators#" + id, settings: { items: [id] } }
+      }))
+      console.info("probes grouped " + JSON.stringify(grouped) + " split " + JSON.stringify(split))
+      compare(grouped["omarchy-sudo-passwordless --active"], 1)
+      compare(grouped["omarchy-capture-screenrecording --status"], 1)
+      compare(split["omarchy-sudo-passwordless --active"], 1, "no default-inventory sudo probe per instance")
+      compare(split["omarchy-capture-screenrecording --status"], 1, "no default-inventory recording probe per instance")
+      // Reminder: its own probe, plus one per instance while it is built.
+      compare(grouped["omarchy-reminder show"], 2)
+      compare(split["omarchy-reminder show"], 1 + dynamicIds.length)
+      // A second output mounts the same again.
+      ProcessTrap.clear()
+      narrow.entries = dynamicIds.map(function(id) {
+        return { id: "omarchy.indicators", key: "omarchy.indicators#" + id, settings: { items: [id] } }
+      })
+      tryVerify(function() { return dynamicIds.every(function(id) { return dyn(id, narrow) && dyn(id, narrow).bar !== null }) })
+      wait(80)
+      const again = probeCounts()
+      console.info("probes second output " + JSON.stringify(again))
+      compare(again["omarchy-sudo-passwordless --active"], 1)
+      compare(again["omarchy-capture-screenrecording --status"], 1)
+      compare(again["omarchy-reminder show"], 1 + dynamicIds.length)
+      // The Control Center toggled on one output: grouped and split slots
+      // have different keys, so the instances are mounted anew. The removed
+      // instances must not reconfigure (and probe) on their way out.
+      narrow.entries = []
+      wait(30)
+      const split4 = function() { return dynamicIds.map(function(id) {
+        return { id: "omarchy.indicators", key: "omarchy.indicators#" + id, settings: { items: [id] } } }) }
+      second.entries = split4()
+      wait(150)
+      ProcessTrap.clear()
+      second.entries = [{ id: "omarchy.indicators", settings: {} }]
+      wait(150)
+      const toGrouped = probeCounts()
+      ProcessTrap.clear()
+      second.entries = split4()
+      wait(150)
+      const toSplit = probeCounts()
+      console.info("probes toggle split->grouped " + JSON.stringify(toGrouped) + " grouped->split " + JSON.stringify(toSplit))
+      compare(toGrouped, { "omarchy-sudo-passwordless --active": 1, "omarchy-capture-screenrecording --status": 1, "omarchy-reminder show": 1 })
+      compare(toSplit["omarchy-sudo-passwordless --active"], 1)
+      compare(toSplit["omarchy-capture-screenrecording --status"], 1)
+      compare(toSplit["omarchy-reminder show"], 1 + dynamicIds.length)
     }
   }
 }

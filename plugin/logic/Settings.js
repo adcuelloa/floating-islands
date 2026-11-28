@@ -159,13 +159,11 @@ function hostedEntries(barConfig, settings) {
   })
   var includeIndicators = !explicitHosted || ids.indexOf("omarchy.indicators") !== -1
     || extra.indexOf("omarchy.indicators") !== -1
-  // With the Control Center, every configured instance becomes one native
-  // instance per indicator (controlCenterIndicatorRecords).
-  var indicatorSlots = 0
-  for (var c = 0; c < indicatorEntries.length; c++) {
-    indicatorSlots += settings.controlCenter ? controlCenterIndicatorRecords(entrySettings(indicatorEntries[c])).length : 1
-  }
-  var optionalCap = Math.max(0, MAX_HOSTED - (includeIndicators ? indicatorSlots : 0))
+  // Capacity is charged per configured indicator group, whatever number of
+  // per-indicator slots the Control Center presentation draws it as
+  // (controlCenterIndicatorRecords), so splitting never displaces a
+  // configured widget.
+  var optionalCap = Math.max(0, MAX_HOSTED - (includeIndicators ? indicatorEntries.length : 0))
   var optionalCount = 0
 
   var out = []
@@ -231,9 +229,13 @@ function hostedEntries(barConfig, settings) {
 // instance's `items` list, else its legacy `indicators` list, else the native
 // default inventory minus the ones the Control Center covers. Item objects
 // keep their own settings; every other instance setting (`alwaysShow`, ...)
-// is copied to each part. Each indicator is still created once per native
-// block, as in a single instance, so no native probe or subscription is
-// added.
+// is copied to each part. Only indicators of the native inventory
+// (DEFAULT_INDICATOR_IDS, pinned by the contract) become parts, each once, so
+// a group yields at most that many slots; an unknown id has no native
+// indicator file to load in either presentation. Steady-state monitoring is
+// one native copy per indicator per block, as in a single instance; at mount
+// each native instance briefly builds its default inventory (see
+// docs/COMPATIBILITY.md).
 function controlCenterIndicatorRecords(settings) {
   var s = settings || {}
   var source = Array.isArray(s.items) && s.items.length > 0 ? s.items
@@ -243,7 +245,7 @@ function controlCenterIndicatorRecords(settings) {
   var seen = []
   for (var i = 0; i < source.length; i++) {
     var id = entryId(source[i])
-    if (!id || !/^[A-Za-z0-9_-]+$/.test(id) || seen.indexOf(id) !== -1) continue
+    if (!id || DEFAULT_INDICATOR_IDS.indexOf(id) === -1 || seen.indexOf(id) !== -1) continue
     seen.push(id)
     var copy = {}
     for (var key in s) if (key !== "items" && key !== "indicators") copy[key] = s[key]
@@ -293,6 +295,16 @@ function presentationOrder(entries, settings, categories) {
   return others
 }
 
+// Configured indicator groups that should be hosted: with the Control Center,
+// a group whose explicit list names no native indicator yields no slot by
+// configuration, which is an excluded subset rather than lost capacity.
+function expectedInstances(configured, settings) {
+  if (!settings || !settings.controlCenter) return configured.length
+  return configured.filter(function(entry) {
+    return controlCenterIndicatorRecords(entrySettings(entry)).length > 0
+  }).length
+}
+
 // Configured indicator instances among the hosted records: with the Control
 // Center, one configured instance is hosted as several per-indicator slots.
 function hostedInstances(hosted) {
@@ -302,6 +314,16 @@ function hostedInstances(hosted) {
     if (seen.indexOf(at) === -1) seen.push(at)
   }
   return seen.length
+}
+
+// The same entries with the native indicator slots moved to the end, in their
+// own order: next to the island's anchored right edge. HostedIsland uses this
+// on an output too narrow for the leading placement, so active warnings stay
+// on screen (docs/COMPATIBILITY.md).
+function indicatorsLast(entries) {
+  var list = Array.isArray(entries) ? entries : []
+  return list.filter(function(entry) { return !entry || entry.id !== "omarchy.indicators" })
+    .concat(list.filter(function(entry) { return entry && entry.id === "omarchy.indicators" }))
 }
 
 // Reports whether required critical native indicators are covered by the
@@ -330,7 +352,7 @@ function criticalIndicatorCoverage(barConfig, settings, entries) {
   else if (settings.hosted !== null && settings.hosted.indexOf("omarchy.indicators") === -1
       && (!Array.isArray(settings.extraHosted) || settings.extraHosted.indexOf("omarchy.indicators") === -1)) status = "excluded_explicit_hosted"
   else if (configured.length === 0) status = "excluded_layout"
-  else if (hostedInstances(hosted) < configured.length) status = "dropped_capacity"
+  else if (hostedInstances(hosted) < expectedInstances(configured, settings)) status = "dropped_capacity"
   else if (missingCritical.length > 0) status = "excluded_subset"
 
   return {

@@ -56,7 +56,11 @@ per-button hover, pressed fill, tooltip and native action with several
 indicators active, the native widget never seeing hover (no reveal, nothing
 inactive under the pointer after a stop), a per-frame check while opening and
 closing (each glyph inside its own slot and the island, no overlap, no
-movement of the widgets to the right), rapid toggling, reduced motion, the optional Displays slot, and the
+movement of the widgets to the right), rapid toggling, reduced motion,
+active indicators inside the output on a crowded output and across a sweep
+of sibling widths, on two outputs of different widths, with hysteresis and
+the leading placement restored, measured native subprocess starts for
+grouped and split mounts, a second output and Control Center toggles, the optional Displays slot, and the
 restored native hover strip with the Control Center disabled. These states are
 synthetic. They do not replace a live recording, remote session or sudo
 acceptance.

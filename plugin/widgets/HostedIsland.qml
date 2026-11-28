@@ -32,13 +32,20 @@ Island {
   // shell.json change brings this model to the new order (logic/Hosted.js)
   // instead of rebuilding every widget.
   readonly property var settingsById: Hosted.settingsById(entries)
-  onEntriesChanged: root.reconcile()
-  Component.onCompleted: root.reconcile()
+  // The entries in the order drawn: the dynamic indicators move next to the
+  // anchored right edge while the leading placement would not fit (below).
+  // Moving slots keeps every widget instance and its native monitoring.
+  readonly property var placedEntries: dynamicIndicators && indicatorsTrailing ? Settings.indicatorsLast(entries) : entries
+  onPlacedEntriesChanged: root.reconcile()
+  Component.onCompleted: {
+    root.reconcile()
+    placementCheck.restart()
+  }
 
   function reconcile() {
     var current = []
     for (var i = 0; i < slotModel.count; i++) current.push(slotModel.get(i).wid)
-    var ops = Hosted.reconcile(current, Hosted.uniqueIds(root.entries))
+    var ops = Hosted.reconcile(current, Hosted.uniqueIds(root.placedEntries))
     for (var j = 0; j < ops.length; j++) {
       var op = ops[j]
       if (op.op === "remove") slotModel.remove(op.index)
@@ -74,6 +81,57 @@ Island {
   // grows and shrinks with a short animation. Off, the native presentation
   // (including the idle hover strip) is kept as is.
   property bool dynamicIndicators: false
+
+  // The width the island may take on its output (BarSurface), or -1 when
+  // unknown. The island is anchored by its right edge; past this width its
+  // leading edge, where the dynamic indicators lead, would leave the output.
+  property real availableWidth: -1
+  // The dynamic indicators sit next to the Control Center instead of leading
+  // the island: critical warnings stay on screen when the leading placement
+  // does not fit. Decided on the island's drawn width, which the two
+  // placements share (only their gaps differ), with a status slot of
+  // hysteresis so a width near the limit does not flip the order back and
+  // forth. The leading placement returns once it fits again.
+  property bool indicatorsTrailing: false
+  readonly property string indicatorPlacement: dynamicIndicators ? (indicatorsTrailing ? "trailing" : "leading") : "native"
+
+  function updatePlacement() {
+    if (!root.dynamicIndicators || root.availableWidth < 0) {
+      root.indicatorsTrailing = false
+      return
+    }
+    if (!root.indicatorsTrailing && root.implicitWidth > root.availableWidth) root.indicatorsTrailing = true
+    else if (root.indicatorsTrailing && root.implicitWidth + root.theme.m.statusSlot <= root.availableWidth) root.indicatorsTrailing = false
+  }
+  onImplicitWidthChanged: placementCheck.restart()
+  onAvailableWidthChanged: placementCheck.restart()
+  onDynamicIndicatorsChanged: placementCheck.restart()
+  // After the row has laid out, never from inside a width binding.
+  Timer { id: placementCheck; interval: 0; onTriggered: root.updatePlacement() }
+
+  // The shown native indicator buttons and how many of them lie outside the
+  // window, for `floating-islands geometry`. Configured coverage says what is
+  // hosted; this says whether what is active can be seen and reached.
+  function describeIndicators() {
+    const win = root.Window.window
+    const limit = win ? win.width : -1
+    let shown = 0
+    let offscreen = 0
+    for (let i = 0; i < slots.count; i++) {
+      const cell = slots.itemAt(i)
+      if (!root.isIndicatorSlot(cell) || cell.implicitWidth <= 0) continue
+      shown++
+      if (limit >= 0 && !root.slotInside(cell, limit)) offscreen++
+    }
+    return { placement: root.indicatorPlacement, shown: shown, offscreen: offscreen }
+  }
+
+  // Whether a slot's drawn content lies within the window's width.
+  function slotInside(slot, limit): bool {
+    const value = slot
+    const left = value.mapToItem(null, value.width - value.trailingGap - value.implicitWidth, 0).x
+    return left >= 0 && left + value.implicitWidth <= limit
+  }
 
   // Whether a slot (Repeater delegate, typed only as Item) holds a native
   // indicator widget.
@@ -199,9 +257,10 @@ Island {
       // by its right edge, so the slot grows and shrinks on its left and the
       // widgets to its right never move.
       //  - Opening from nothing (200 ms): the slot widens from zero while the
-      //    native button is drawn whole, scaled to the width already open, so
-      //    the new warning is visible and actionable from the first frame and
-      //    never clipped or drawn over a neighbour; its hit box scales with it.
+      //    native button is drawn whole, scaled to the width already open. The
+      //    warning is drawn from the first frame and never clipped or drawn
+      //    over a neighbour; its legibility and its hit box (which scales with
+      //    it) grow with the transition, reaching full size at its end.
       //  - Closing (160 ms): the native button is already gone; only the
       //    emptied space shrinks.
       //  - Any other change, or an interrupted transition, continues from the
@@ -341,7 +400,15 @@ Island {
               moduleName: slot.moduleName,
               settings: slot.settings
             }
-            for (var name in values) if (name in target) target[name] = values[name]
+            // The native indicators build their inventory from `settings`
+            // and probe their state once they have a `bar` (Sudo and Screen
+            // recording wait for it). Settings first, so they probe the
+            // configured indicators rather than the default inventory the
+            // widget starts with. Other widgets get the stock bar's order.
+            var order = slot.moduleName === "omarchy.indicators"
+              ? ["fixedEdge", "moduleName", "settings", "bar"]
+              : ["fixedEdge", "bar", "moduleName", "settings"]
+            for (const name of order) if (name in target) target[name] = values[name]
           }
 
           onLoaded: {
@@ -352,7 +419,12 @@ Island {
             slot.registeredItem = slot.item
             root.hosting.registerItem({ item: slot.item, moduleName: slot.moduleName, screenName: root.screenName })
           }
-          onSettingsChanged: slot.inject()
+          // A slot whose entry was just removed sees its settings vanish
+          // before the slot itself is destroyed; giving the widget empty
+          // settings for that instant would only make it reconfigure (the
+          // native indicators would rebuild and probe their default
+          // inventory). Settings reach only configured slots.
+          onSettingsChanged: if (cell.wid in root.settingsById) slot.inject()
           onItemChanged: if (!slot.item) slot.withdraw()
           Component.onDestruction: slot.withdraw()
 

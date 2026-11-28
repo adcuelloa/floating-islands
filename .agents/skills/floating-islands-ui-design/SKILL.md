@@ -101,6 +101,9 @@ native shell:
   content drawn whole and scaled to the room already open (`theme.expand`).
   Close by shrinking only the emptied space (`theme.contract`). Never delay,
   clip or overlap a critical indicator to make a transition look smoother.
+  Check placement against the output, not only the island: on a crowded
+  output the indicators move next to the anchored edge rather than leave the
+  screen.
 - **Iconography consistency**: one function, one symbol on every surface.
   Lucide stays the custom family. Where a function is shared with a native
   Omarchy indicator and Lucide has no faithful equivalent, draw the native

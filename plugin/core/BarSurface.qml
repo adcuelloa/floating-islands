@@ -230,6 +230,8 @@ PanelWindow {
       registry: surface.bar.barWidgetRegistry
       screenName: surface.screenName
       dynamicIndicators: surface.bar.settings.controlCenter
+      // The whole output: the island is anchored by its right edge.
+      availableWidth: surface.width > 0 ? surface.width - 2 * surface.m.sideMargin : -1
       control: surface.bar.settings.controlCenter ? controlCenterEntry : null
       trailing: surface.bar.settings.controlCenter ? batteryEntry : null
       replacedIds: surface.bar.replacedHostedIds
@@ -404,6 +406,9 @@ PanelWindow {
         hosted: hosted.empty ? null : { x: rightGroup.x + hosted.x, y: surface.islandY, width: hosted.width, height: hosted.height }
       },
       mediaState: mediaIsland.mediaState,
+      // Active native indicator buttons on this output and whether all of
+      // them are inside it (criticalIndicatorCoverage is configuration only).
+      indicators: hosted.describeIndicators(),
       calendarOpen: clock.opened,
       hitAreas: [launcherHit.rect, titleHit.rect, clockHit.rect, mediaHit.rect, hostedHit.rect]
     }
