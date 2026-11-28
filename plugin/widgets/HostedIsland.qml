@@ -308,9 +308,23 @@ Island {
         return Qt.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y))
       }
 
+      // The widget as drawn: its mapped (scaled) box inside the slot's clip,
+      // which also bounds where it takes the pointer.
+      function drawnBox(): rect {
+        const box = cell.sceneBox(contentBox)
+        const visual = slot.visual
+        if (!visual) return Qt.rect(box.x, box.y, 0, box.height)
+        const button = cell.sceneBox(visual)
+        const left = Math.max(box.x, button.x)
+        const right = Math.min(box.x + box.width, button.x + button.width)
+        const top = Math.max(box.y, button.y)
+        const bottom = Math.min(box.y + box.height, button.y + button.height)
+        return Qt.rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top))
+      }
+
       function checkPress() {
         if (!press.active || cell.pressWithdrawn) return
-        const box = cell.sceneBox(contentBox)
+        const box = cell.drawnBox()
         if (Math.abs(box.x - cell.pressBox.x) <= 0.5 && Math.abs(box.width - cell.pressBox.width) <= 0.5) return
         const p = press.point.scenePosition
         if (p.x >= box.x && p.x < box.x + box.width && p.y >= box.y && p.y < box.y + box.height) return
@@ -336,7 +350,7 @@ Island {
         target: press
         function onActiveChanged() {
           cell.pressWithdrawn = false
-          if (press.active) cell.pressBox = cell.sceneBox(contentBox)
+          if (press.active) cell.pressBox = cell.drawnBox()
           else if (cell.indicator) indicatorTooltipSettle.restart()
         }
       }
@@ -349,12 +363,11 @@ Island {
       // This slot's active warning as drawn and as it takes the pointer, in
       // window coordinates (see describeIndicators).
       function geometry(limit: real): var {
-        const box = cell.sceneBox(contentBox)
         const visual = slot.visual
-        const button = visual ? cell.sceneBox(visual) : Qt.rect(box.x, box.y, 0, 0)
-        const left = Math.max(box.x, button.x)
-        const right = Math.min(box.x + box.width, button.x + button.width)
-        const drawn = { x: left, width: Math.max(0, right - left) }
+        const box = cell.drawnBox()
+        const left = box.x
+        const right = box.x + box.width
+        const drawn = { x: left, width: box.width }
         const hitLeft = limit >= 0 ? Math.max(0, left) : left
         const hitRight = limit >= 0 ? Math.min(limit, right) : right
         const hit = { x: hitLeft, width: Math.max(0, hitRight - hitLeft) }
