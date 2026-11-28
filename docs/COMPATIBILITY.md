@@ -327,52 +327,70 @@ The Control Center's Quick Settings read and toggle Night Light, Do Not
 Disturb and Stay Awake through the same first-party proxies the native
 indicators use (`omarchy.nightlight`, `omarchy.notifications`,
 `omarchy.idle`), with the same state authority and pending/failed reporting.
-While it is enabled, an indicator instance with no `items` (or legacy
-`indicators`) list is passed the native default inventory minus those three
-through the native `items` setting: Passwordless sudo, Screen recording,
-Remote session and Reminder. These remain native widgets with native state,
-glyphs, tooltips, actions and refresh. An explicit list, `alwaysShow` and all
-other settings are passed through unchanged. `Settings.DEFAULT_INDICATOR_IDS`
-mirrors the native default inventory, and the contract fails when upstream
-changes it, so a new upstream indicator is reviewed before this subset can
-leave it out.
+While the Control Center is enabled, those three stay out of the bar by
+default.
 
-The idle hover strip is not used. The hosted slot clips the widget to its own
-width, so an idle instance has zero width, no gap and no hover target. The
-native reveal zone, which extends outside the widget, cannot be reached while
-idle. The slot is never narrower than its content: it opens at once, so an
-active indicator shows in its own space from the first frame (the native
-button's own 140 ms opacity fade is its only entrance), never clipped and
-never over a neighbour. Only closing animates (160 ms, `OutCubic`, through
-`Style.duration`, so zero with animations off). The emptied space shrinks
-while nothing is drawn in it. A shrink interrupted by a new state continues
-from the drawn width. The island is anchored on the right, so it grows and
-shrinks on its left. Bluetooth, Wi-Fi, Audio, the Control Center and Battery
-keep their positions. Opening and closing are measured from the island's
-drawn width, which is also the width that the media budget and the clock's
-room are computed from. Contraction therefore relaxes a width-constrained
-media island monotonically over 160 ms. With a crowded right side, the clock
-can drop its weekday or date while the media island takes its standard
-200 ms to yield to a newly shown indicator. Any hosted widget that grows has
-the same effect.
+**One native instance per indicator.** Each configured indicator entry is
+hosted as one native `omarchy.indicators` instance per indicator, through
+the native `items` setting with a single item
+(`Settings.controlCenterIndicatorRecords`). By default these are Passwordless
+sudo, Screen recording, Remote session and Reminder. Each is a separate
+status button in its own slot, with the standard footprint, hover and
+pressed fill, hit target, native tooltip and native action. The indicators
+keep native state, glyphs, probes, refresh (`omarchy.indicators refresh`
+fans out to every instance) and registration. Each indicator is still created
+once per native block, as it is in a single instance, so no probe, process
+or subscription is added. An explicit `items` or legacy `indicators` list
+keeps its indicators, order and per-item settings. Other instance settings
+are copied to each part. `Settings.DEFAULT_INDICATOR_IDS` mirrors the native
+default inventory, and the contract fails when upstream changes it.
 
-Hovering an active indicator still triggers the native reveal of its inactive
-siblings, which is native behaviour. The slot follows it like any other width
-change: it opens at once and closes after the pointer leaves. The revealed
-glyphs are the inactive Passwordless sudo (grant prompt), Reminder (also in
-the Control Center) and Screen recording (also in the Control Center and the
-capture menu) glyphs. That hover growth is not driven by a state change. It
-cannot be turned off through a supported setting without changing private
-native children, so it is left as is.
+**Active only, including on hover.** The slot's own hover handler blocks
+hover from reaching the native widget. That handler is a `HoverHandler`
+with `blocking: true`, enabled only for these slots. Presses still reach
+the native button's MouseArea. As a result, the native widget never reveals
+inactive indicators, and once an activity stops nothing inactive appears
+under the pointer. The slot shows the hover fill and the pointing hand. It
+also shows the native tooltip, resolved from the native button's registered
+hit box and `tooltipText`. Idle instances take no width, gap or hover
+target, and the slot clips the native reveal zone. Configuration conflicts:
+`alwaysShow: true` (an explicit override) still shows that instance's
+inactive glyph, dimmed, as its own button. An explicit list may bring back
+Control Center indicators such as Night Light.
 
-**Passwordless sudo grant.** The inactive glyph's action
+**Placement.** The indicator buttons lead the status island, ahead of the
+tray, agents and other hosted widgets. They follow the native inventory
+order, with item gaps between them and a little extra space after the
+group. The island is anchored on the right, so it grows and shrinks on its
+left. Every widget to the right of the indicators keeps its position.
+When a button closes, the remaining buttons to its right stay put. Buttons
+to its left move right into the space it frees, once the 160 ms close ends.
+
+**Transitions.** A slot that opens from nothing widens over 200 ms. The
+native button is drawn whole from the first frame, scaled to the room
+already open, so the warning is visible and actionable immediately and is
+never clipped or drawn over a neighbour. Its hit box scales with it. The
+native button's own 140 ms opacity fade runs too. Closing takes 160 ms. The
+button is gone at once and only the emptied space shrinks. Both use
+`OutCubic` through `Style.duration`, so with animations off every change is
+immediate. Any other change, or an interrupted transition, continues from
+the drawn width. The island's drawn width also sets the media budget and
+the clock's room, so they move with it.
+
+**Passwordless sudo grant.** The native grant action
 (`omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless`)
-is also the native Omarchy menu entry *Setup → Security → Passwordless Sudo*
-(`setup.security.passwordless-sudo`, unconditional). That remains the
-graphical route while no indicator is active. It is less discoverable than the
-hover reveal, and the Control Center deliberately has no grant action.
-`alwaysShow: true` or disabling the Control Center restores the bar glyph.
-The active warning and its native revoke click are unchanged.
+is the native Omarchy menu entry *Setup → Security → Passwordless Sudo*
+(`setup.security.passwordless-sudo`, unconditional). The Control Center
+deliberately has no grant action. `alwaysShow: true` or disabling the
+Control Center restores the bar glyph. The active warning and its native
+revoke click are unchanged.
+
+**Iconography.** The Control Center's Screen Recording and Reminder tiles
+draw the native indicator glyphs (U+F0EC2, U+F088C) in the shell font
+(`Icons.screenRecord`, `Icons.reminder`, `StrokeIcon` `glyph`). Lucide has no
+faithful equivalent for either. Night Light (moon), Do Not Disturb
+(bell-off) and Stay Awake (coffee) keep their Lucide icons, which match the
+native symbols in meaning.
 
 With the Control Center disabled, all of the above is off. The native
 inventory, the idle hover strip and the configured order are restored.

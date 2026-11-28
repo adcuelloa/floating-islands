@@ -1,8 +1,11 @@
 import QtQuick
 import QtQuick.Shapes
+import qs.Commons as Commons
 
 // A 24 x 24 stroke icon from theme/Icons.js, drawn natively and scaled to
-// `size` (stroke included, as the design's SVGs scale).
+// `size` (stroke included, as the design's SVGs scale). An icon with a
+// `glyph` is one of Omarchy's own indicator glyphs, drawn in the shell's font
+// as the native button draws it.
 Item {
   id: root
 
@@ -14,7 +17,24 @@ Item {
   implicitWidth: size
   implicitHeight: size
 
+  readonly property string glyph: icon && typeof icon.glyph === "string" ? icon.glyph : ""
+  // The shell's font, as native indicator buttons use (Style.font).
+  readonly property var shellFont: Commons.Style.font
+
+  Text {
+    objectName: "strokeIconGlyph"
+    anchors.centerIn: parent
+    visible: root.glyph !== ""
+    text: root.glyph
+    color: root.color
+    font.family: root.shellFont ? root.shellFont.family : ""
+    font.pixelSize: Math.round(root.size)
+    horizontalAlignment: Text.AlignHCenter
+    verticalAlignment: Text.AlignVCenter
+  }
+
   Shape {
+    visible: root.glyph === ""
     width: 24
     height: 24
     anchors.centerIn: parent

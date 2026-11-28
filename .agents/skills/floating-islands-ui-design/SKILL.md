@@ -93,12 +93,21 @@ native shell:
   - Never modify hosted native Omarchy panels solely for visual consistency.
 
 - **Status bar (Control Center enabled)**: macOS-like. Status appears only
-  while it needs attention, before the permanent utilities
-  (`Bluetooth, Wi-Fi, Audio, [Displays], Control Center, Battery`). Separate
-  groups with spacing, not dividers. A slot is never narrower than its
-  content: it opens at once and only the emptied space animates closed
-  (`theme.contract`). Never delay, fade, clip or overlap a critical
-  indicator to make a transition look smoother.
+  while it needs attention, as one independent button per active indicator,
+  leading the island ahead of every other widget and the permanent utilities
+  (`Bluetooth, Wi-Fi, Audio, [Displays], Control Center, Battery`). Hover
+  shows only that button's fill, tooltip and action, never inactive
+  siblings. Separate groups with spacing, not dividers. Open a slot with the
+  content drawn whole and scaled to the room already open (`theme.expand`).
+  Close by shrinking only the emptied space (`theme.contract`). Never delay,
+  clip or overlap a critical indicator to make a transition look smoother.
+- **Iconography consistency**: one function, one symbol on every surface.
+  Lucide stays the custom family. Where a function is shared with a native
+  Omarchy indicator and Lucide has no faithful equivalent, draw the native
+  glyph (`Icons` `glyph`, shell font) rather than an approximation. Different
+  sizes and containers are fine; contradictory symbols are not. Keep native
+  warning glyphs and colours, theme ink, accessible names and tile
+  dimensions.
 
 ## 5. Responsive Geometry & Accessibility
 

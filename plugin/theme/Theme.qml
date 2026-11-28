@@ -94,8 +94,9 @@ QtObject {
   // bounce, so its ease-out stands in for it.
   readonly property int fast: Commons.Style.duration(120)
   readonly property int widget: Commons.Style.duration(200)
-  // The status island shrinking back after a dynamic indicator goes inactive.
-  // It grows at once, so a new warning is never delayed, clipped or overlapped.
+  // A dynamic indicator's slot opening (its button drawn whole and scaled to
+  // the room already open) and closing after the indicator goes inactive.
+  readonly property int expand: Commons.Style.duration(200)
   readonly property int contract: Commons.Style.duration(160)
   readonly property int colorChange: Commons.Style.duration(250)
   readonly property var easeOut: Commons.Style.easeOut

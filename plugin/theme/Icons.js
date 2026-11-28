@@ -153,10 +153,13 @@ var batteryCharging = { stroke: "M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2M6 7H4a
 var music = { stroke: "M9 18V5l12-2v13M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" }
 // Critical indicator icons: Lucide `mic`, `video`, `monitor-dot`, `shield-alert` (ISC).
 var mic = { stroke: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3" }
-// Lucide `video` (ISC) for Screen Recording.
-var screenRecord = {
-  stroke: "M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2V8a2 2 0 0 1 2 -2z"
-}
+// Native glyphs: where a function shared with Omarchy's own indicators has
+// no faithful Lucide equivalent, the Control Center draws the native glyph
+// itself (StrokeIcon `glyph`, in the shell's font), so the bar and the
+// Control Center show the same symbol. Codepoints are those of the native
+// indicator's activeText (tests/contract/contract.tsv).
+// Screen Recording: Omarchy's record glyph (U+F0EC2), not a camera.
+var screenRecord = { glyph: "\uDB83\uDEC2", stroke: "" }
 var screenRecording = screenRecord
 var remoteSession = { stroke: "M12 17v4M8 21h8M22 12v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9M16 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0" }
 var sudoUnlocked = { stroke: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM12 8v4M12 16h.01" }
@@ -181,10 +184,8 @@ var microphone = mic
 var microphoneOff = {
   stroke: "M2 2l20 20M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3"
 }
-// Lucide `alarm-clock` (ISC) for Reminder quick setting.
-var reminder = {
-  stroke: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M5 3L2 6M22 6l-3-3M6.38 18.7L4 21M17.64 18.67L20 21"
-}
+// Reminder: Omarchy's reminder glyph (U+F088C), not an alarm clock.
+var reminder = { glyph: "\uDB82\uDC8C", stroke: "" }
 // Lucide `monitor` (Feather MIT) for Displays quick access.
 var displays = empty
 // Lucide `arrow-down-circle` / `download` (ISC) for System Update status & action.

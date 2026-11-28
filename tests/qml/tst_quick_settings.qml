@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quickshell.Io
+import qs.Commons as Commons
 import "../../plugin/adapters"
 import "../../plugin/theme"
 import "../../plugin/widgets"
@@ -31,6 +32,40 @@ Item {
     key: "screenRecording"
     kind: "statusAction"
     proxy: adapter.screenRecording
+  }
+
+  ControlCenterTile {
+    id: reminderTile
+    x: 100
+    theme: testTheme
+    strings: testStrings
+    key: "reminder"
+    kind: "statusAction"
+    proxy: adapter.reminder
+  }
+
+  TestCase {
+    name: "QuickSettingsIconography"
+    when: windowShown
+
+    function child(item, name) {
+      if (item.objectName === name) return item
+      for (const c of item.children) { const found = child(c, name); if (found) return found }
+      return null
+    }
+
+    // CC8.5: the tiles draw the same native glyph as the bar indicators, in
+    // the shell's font, with their own state ink and accessible name.
+    function test_sharedFunctionsUseTheNativeGlyph() {
+      for (const [t, codepoint] of [[tile, 0xf0ec2], [reminderTile, 0xf088c]]) {
+        const glyph = child(t, "strokeIconGlyph")
+        verify(glyph !== null && glyph.visible, t.key)
+        compare(glyph.text.codePointAt(0), codepoint, t.key)
+        compare(glyph.font.family, Commons.Style.font.family, t.key)
+        verify(Qt.colorEqual(glyph.color, t.iconInk), t.key + " follows the tile's state ink")
+        verify(String(t.Accessible.name).length > 0, t.key + " keeps an accessible name")
+      }
+    }
   }
 
   TestCase {

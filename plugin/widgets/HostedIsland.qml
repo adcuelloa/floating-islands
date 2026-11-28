@@ -75,6 +75,13 @@ Island {
   // (including the idle hover strip) is kept as is.
   property bool dynamicIndicators: false
 
+  // Whether a slot (Repeater delegate, typed only as Item) holds a native
+  // indicator widget.
+  function isIndicatorSlot(slot): bool {
+    const value = slot
+    return !!value && value.indicator === true
+  }
+
   ListModel { id: slotModel }
 
   Repeater {
@@ -101,32 +108,50 @@ Island {
         && Settings.indicatorItems(slot.settings).some(function(id) { return id !== "RemoteSession" })
       readonly property real revealWidth: 2 * root.theme.m.buttonInset
       readonly property bool hasPrecedingVisible: {
-        for (var k = 0; k < index; k++) {
-          var prev = slots.itemAt(k)
+        // itemAt() does not notify when a slot ahead of this one is created
+        // later (slots inserted before it); the count does.
+        const count = slots.count
+        for (let k = 0; k < Math.min(index, count); k++) {
+          const prev = slots.itemAt(k)
           if (prev && prev.implicitWidth > 0) return true
         }
         return false
       }
-      // The active dynamic indicator group stands a little apart from its
-      // neighbours: no divider, just space.
-      readonly property bool grouped: root.dynamicIndicators && indicator && contentWidth > 0
-      readonly property real gap: contentWidth > 0 && hasPrecedingVisible
-        ? root.theme.m.itemGap + (grouped ? root.theme.m.buttonInset : 0) : 0
-      readonly property real trailingGap: grouped ? root.theme.m.buttonInset : 0
+      // Dynamic indicators are one native instance per indicator, each its
+      // own status button. The last one shown stands a little apart from the
+      // widgets that follow: no divider, just space.
+      readonly property bool dynamicIndicator: root.dynamicIndicators && indicator
+      readonly property bool nextVisibleIsIndicator: {
+        for (let k = index + 1; k < slots.count; k++) {
+          const next = slots.itemAt(k)
+          if (next && next.implicitWidth > 0) return root.isIndicatorSlot(next)
+        }
+        return false
+      }
+      readonly property real gap: contentWidth > 0 && hasPrecedingVisible ? root.theme.m.itemGap : 0
+      readonly property real trailingGap: dynamicIndicator && contentWidth > 0 && !nextVisibleIsIndicator
+        ? root.theme.m.buttonInset : 0
       readonly property real contentWidth: shown ? Math.max(slot.visual.implicitWidth, root.theme.m.statusSlot)
         : (idleReveal ? revealWidth : 0)
       property var indicatorTooltipTarget: null
+      // The slot's hover: its own blocking handler for a dynamic indicator,
+      // else the passive one around the widget.
+      readonly property bool pointerHovered: dynamicIndicator ? dynamicHover.hovered : hover.hovered
+      readonly property point pointerScene: dynamicIndicator ? dynamicHover.point.scenePosition : hover.point.scenePosition
 
       // The installed 4.6 native reveal zone is above the buttons. It takes
       // hover while presses still reach the native button. Use the button's
       // registered hit box and native tooltip text when its hover is covered.
+      // With dynamic indicators the slot's own hover handler blocks hover from
+      // the native widget (see below), so the native tooltip is always shown
+      // from here.
       function updateIndicatorTooltip() {
         const widget = slot.registeredItem
         const api = widget ? widget.bar : null
         if (!api) return
         let target = null
-        if (cell.indicator && shown && hover.hovered && !("centerSectionRevealHeld" in api)) {
-          const point = hover.point.scenePosition
+        if (cell.indicator && shown && cell.pointerHovered && (cell.dynamicIndicator || !("centerSectionRevealHeld" in api))) {
+          const point = cell.pointerScene
           const targets = api.clickTargets
           for (let k = 0; k < targets.length; k++) {
             const button = targets[k]
@@ -147,7 +172,7 @@ Island {
         if (target) api.showTooltip(target, target.tooltipText)
       }
 
-      onContentWidthChanged: if (indicator && hover.hovered) indicatorTooltipSettle.restart()
+      onContentWidthChanged: if (indicator && pointerHovered) indicatorTooltipSettle.restart()
 
       objectName: "hostedSlot"
 
@@ -169,31 +194,49 @@ Island {
       anchors.verticalCenter: parent ? parent.verticalCenter : undefined
       // Never hidden: `shown` reads the widget's effective visibility, which a
       // hidden cell would force to false. An absent widget takes no width.
-      // The slot is never narrower than its content: it opens at once, so a
-      // newly active indicator is drawn whole, in its own space, from the
-      // first frame (its short opacity fade is the native button's own).
-      // Only closing animates: the island is anchored by its right edge, so
-      // the emptied space shrinks toward it while nothing is drawn there. A
-      // shrink interrupted by a new state continues from the drawn width,
-      // never below the new content. With animations off, it is immediate.
+      // A dynamic indicator's slot opens and closes with a short transition;
+      // every other slot follows its content at once. The island is anchored
+      // by its right edge, so the slot grows and shrinks on its left and the
+      // widgets to its right never move.
+      //  - Opening from nothing (200 ms): the slot widens from zero while the
+      //    native button is drawn whole, scaled to the width already open, so
+      //    the new warning is visible and actionable from the first frame and
+      //    never clipped or drawn over a neighbour; its hit box scales with it.
+      //  - Closing (160 ms): the native button is already gone; only the
+      //    emptied space shrinks.
+      //  - Any other change, or an interrupted transition, continues from the
+      //    drawn width without ever drawing the content smaller than the slot
+      //    allows. With animations off, every change is immediate.
       readonly property real targetWidth: gap + contentWidth + trailingGap
       property real settledTarget: 0
       property real shrinkExtra: 0
-      width: targetWidth + shrinkExtra
+      property real growDeficit: 0
+      width: Math.max(0, targetWidth + shrinkExtra - growDeficit)
       implicitWidth: contentWidth
       height: root.theme.m.islandHeight - 2 * root.theme.m.buttonInset
+      // The content width the slot currently has room for, and the scale that
+      // fits the native button into it while opening.
+      readonly property real drawnContent: Math.max(0, Math.min(contentWidth, width - gap - trailingGap))
+      readonly property real contentScale: growDeficit > 0 && contentWidth > 0 ? drawnContent / contentWidth : 1
 
       Component.onCompleted: settledTarget = targetWidth
       onTargetWidthChanged: {
-        const drawn = settledTarget + shrinkExtra
+        const drawn = settledTarget + shrinkExtra - growDeficit
         settledTarget = targetWidth
         shrink.stop()
+        grow.stop()
         const extra = drawn - targetWidth
-        if (root.dynamicIndicators && indicator && root.theme.contract > 0 && extra > 0.5) {
+        if (dynamicIndicator && root.theme.contract > 0 && extra > 0.5) {
+          growDeficit = 0
           shrinkExtra = extra
           shrink.start()
+        } else if (dynamicIndicator && root.theme.expand > 0 && extra < -0.5 && drawn < 0.5) {
+          shrinkExtra = 0
+          growDeficit = -extra
+          grow.start()
         } else {
           shrinkExtra = 0
+          growDeficit = 0
         }
       }
 
@@ -206,13 +249,22 @@ Island {
         easing.type: Easing.OutCubic
       }
 
+      NumberAnimation {
+        id: grow
+        target: cell
+        property: "growDeficit"
+        to: 0
+        duration: root.theme.expand
+        easing.type: Easing.OutCubic
+      }
+
       Item {
         id: contentBox
 
         // Against the slot's right edge; it equals gap whenever the slot is
         // not closing, and is never less than gap.
-        x: cell.width - cell.trailingGap - cell.contentWidth
-        width: cell.contentWidth
+        x: cell.width - cell.trailingGap - cell.drawnContent
+        width: cell.drawnContent
         height: parent.height
         clip: true
 
@@ -221,7 +273,7 @@ Island {
 
           anchors.fill: parent
           radius: root.theme.m.buttonRadius
-          color: press.active ? root.theme.pressed : (hover.hovered ? root.theme.hover : "transparent")
+          color: press.active ? root.theme.pressed : (cell.pointerHovered ? root.theme.hover : "transparent")
 
           Behavior on color { ColorAnimation { duration: root.theme.fast; easing.type: Easing.OutCubic } }
         }
@@ -251,8 +303,12 @@ Island {
           property int loads: 0
 
           anchors.verticalCenter: parent.verticalCenter
-          anchors.horizontalCenter: cell.indicator ? undefined : parent.horizontalCenter
-          anchors.right: cell.indicator ? parent.right : undefined
+          // A multi-indicator native widget keeps its fixed end at the slot's
+          // edge; a single dynamic indicator is centred like any status button.
+          anchors.horizontalCenter: cell.indicator && !cell.dynamicIndicator ? undefined : parent.horizontalCenter
+          anchors.right: cell.indicator && !cell.dynamicIndicator ? parent.right : undefined
+          scale: cell.contentScale
+          transformOrigin: Item.Center
           active: widgetComponent !== null
           sourceComponent: widgetComponent
           // Bar widgets are Items; anything else is not drawn.
@@ -306,13 +362,6 @@ Island {
           Timer { id: injectAgain; interval: 0; onTriggered: slot.inject() }
         }
 
-        HoverHandler {
-          id: hover
-          blocking: false
-          onHoveredChanged: if (cell.indicator) indicatorTooltipSettle.restart()
-          onPointChanged: if (cell.indicator && hovered) indicatorTooltipSettle.restart()
-        }
-
         // Let the native reveal and the island's positioners settle before
         // resolving the button at the pointer.
         Timer {
@@ -321,11 +370,33 @@ Island {
           onTriggered: cell.updateIndicatorTooltip()
         }
 
-        // Observe a press before the widget handles it. Delivery continues
-        // to the widget's own MouseArea.
+        // On the slot, below the widget: here it observes hover without taking
+        // it from the widget, whose tooltips depend on its own hover.
+        HoverHandler {
+          id: hover
+          blocking: false
+          onHoveredChanged: if (cell.indicator) indicatorTooltipSettle.restart()
+          onPointChanged: if (cell.indicator && hovered) indicatorTooltipSettle.restart()
+        }
+
+        // Above the widget: observe presses before the widget handles them;
+        // they always continue to the widget's own MouseArea. A dynamic
+        // indicator's hover stops here: its native widget would otherwise
+        // reveal inactive indicators on hover, or put an inactive glyph under
+        // the pointer once its activity stops. This slot shows the hover, the
+        // pointing hand and the native tooltip instead.
         Item {
           anchors.fill: parent
           z: 1
+
+          HoverHandler {
+            id: dynamicHover
+            enabled: cell.dynamicIndicator
+            blocking: true
+            cursorShape: Qt.PointingHandCursor
+            onHoveredChanged: indicatorTooltipSettle.restart()
+            onPointChanged: if (hovered) indicatorTooltipSettle.restart()
+          }
 
           PointHandler { id: press; acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton }
         }

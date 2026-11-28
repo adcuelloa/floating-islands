@@ -51,7 +51,7 @@ var CONTROL_CENTER_INDICATOR_IDS = ["NightLight", "Dnd", "StayAwake"]
 // the Control Center is enabled (logic/ControlCenter.js PANELS). Widgets whose
 // registry category is "Audio" form the audio group in their configured order.
 var STATUS_ROLE_IDS = { "omarchy.bluetooth": "bluetooth", "omarchy.network": "wifi", "omarchy.monitor": "displays" }
-var STATUS_ROLE_ORDER = ["indicators", "bluetooth", "wifi", "audio", "displays"]
+var STATUS_ROLE_ORDER = ["bluetooth", "wifi", "audio", "displays"]
 var DISPLAYS_ID = "omarchy.monitor"
 
 // Widgets this bar draws itself, so they are never hosted a second time.
@@ -159,7 +159,13 @@ function hostedEntries(barConfig, settings) {
   })
   var includeIndicators = !explicitHosted || ids.indexOf("omarchy.indicators") !== -1
     || extra.indexOf("omarchy.indicators") !== -1
-  var optionalCap = Math.max(0, MAX_HOSTED - (includeIndicators ? indicatorEntries.length : 0))
+  // With the Control Center, every configured instance becomes one native
+  // instance per indicator (controlCenterIndicatorRecords).
+  var indicatorSlots = 0
+  for (var c = 0; c < indicatorEntries.length; c++) {
+    indicatorSlots += settings.controlCenter ? controlCenterIndicatorRecords(entrySettings(indicatorEntries[c])).length : 1
+  }
+  var optionalCap = Math.max(0, MAX_HOSTED - (includeIndicators ? indicatorSlots : 0))
   var optionalCount = 0
 
   var out = []
@@ -170,12 +176,21 @@ function hostedEntries(barConfig, settings) {
     if (indicatorsAdded) return
     indicatorsAdded = true
     for (var k = 0; k < indicatorEntries.length; k++) {
-      var record = {
-        id: "omarchy.indicators",
-        settings: settings.controlCenter
-          ? controlCenterIndicatorSettings(entrySettings(indicatorEntries[k]))
-          : entrySettings(indicatorEntries[k])
+      if (settings.controlCenter) {
+        var parts = controlCenterIndicatorRecords(entrySettings(indicatorEntries[k]))
+        for (var p = 0; p < parts.length; p++) {
+          var part = {
+            id: "omarchy.indicators",
+            key: "omarchy.indicators#" + (k > 0 ? k + ":" : "") + parts[p].indicator,
+            instance: k,
+            settings: parts[p].settings
+          }
+          if (isExtra) part.extra = true
+          out.push(part)
+        }
+        continue
       }
+      var record = { id: "omarchy.indicators", settings: entrySettings(indicatorEntries[k]) }
       if (k > 0) record.key = "omarchy.indicators#" + k
       if (isExtra) record.extra = true
       out.push(record)
@@ -208,20 +223,34 @@ function hostedEntries(barConfig, settings) {
   return out
 }
 
-// An indicator instance's settings while the Control Center is enabled. An
-// instance that names no indicators gets the native default inventory minus
-// the ones the Control Center covers, through the native `items` setting. An
-// explicit `items` or legacy `indicators` list is the user's choice and is
-// passed through untouched, as is every other setting (`alwaysShow`, ...).
-function controlCenterIndicatorSettings(settings) {
+// A configured indicator instance while the Control Center is enabled, as
+// one native instance per indicator: [{ indicator, settings }], each with the
+// native `items` setting naming that one indicator, so each active indicator
+// is its own status button (own slot, hover, press, tooltip and action) and
+// no instance has an inactive sibling to reveal. The indicators are the
+// instance's `items` list, else its legacy `indicators` list, else the native
+// default inventory minus the ones the Control Center covers. Item objects
+// keep their own settings; every other instance setting (`alwaysShow`, ...)
+// is copied to each part. Each indicator is still created once per native
+// block, as in a single instance, so no native probe or subscription is
+// added.
+function controlCenterIndicatorRecords(settings) {
   var s = settings || {}
-  var hasItems = Array.isArray(s.items) && s.items.length > 0
-  var hasLegacy = Array.isArray(s.indicators) && s.indicators.length > 0
-  if (hasItems || hasLegacy) return s
-  var copy = {}
-  for (var key in s) copy[key] = s[key]
-  copy.items = DEFAULT_INDICATOR_IDS.filter(function(id) { return CONTROL_CENTER_INDICATOR_IDS.indexOf(id) === -1 })
-  return copy
+  var source = Array.isArray(s.items) && s.items.length > 0 ? s.items
+    : (Array.isArray(s.indicators) && s.indicators.length > 0 ? s.indicators
+      : DEFAULT_INDICATOR_IDS.filter(function(id) { return CONTROL_CENTER_INDICATOR_IDS.indexOf(id) === -1 }))
+  var out = []
+  var seen = []
+  for (var i = 0; i < source.length; i++) {
+    var id = entryId(source[i])
+    if (!id || !/^[A-Za-z0-9_-]+$/.test(id) || seen.indexOf(id) !== -1) continue
+    seen.push(id)
+    var copy = {}
+    for (var key in s) if (key !== "items" && key !== "indicators") copy[key] = s[key]
+    copy.items = [isPlainObject(source[i]) ? JSON.parse(JSON.stringify(source[i])) : id]
+    out.push({ indicator: id, settings: copy })
+  }
+  return out
 }
 
 // The hosted ids drawn at zero width while staying mounted, so their native
@@ -239,9 +268,9 @@ function replacedIds(settings, batteryPresent) {
 
 // The left-to-right order the hosted island draws its entries in. Without the
 // Control Center, or with an explicit `hosted` list, the configured order is
-// kept as is. With the Control Center, other hosted widgets (tray, agents,
-// third-party plugins) keep their configured order first, followed by the
-// native indicators, then Bluetooth, Wi-Fi, the audio group and Displays. The
+// kept as is. With the Control Center, the native indicators lead the island,
+// then other hosted widgets (tray, agents, third-party plugins) in their
+// configured order, then Bluetooth, Wi-Fi, the audio group and Displays. The
 // Control Center and Battery controls follow the hosted entries. `categories`
 // maps a hosted id to its registry category. Numbered hotkeys do not follow
 // this order (WidgetHosting numbers panels in configured order).
@@ -255,12 +284,24 @@ function presentationOrder(entries, settings, categories) {
     if (cats[entry.id] === "Audio") return "audio"
     return ""
   }
-  var others = list.filter(function(entry) { return role(entry) === "" })
+  var others = list.filter(function(entry) { return role(entry) === "indicators" })
+    .concat(list.filter(function(entry) { return role(entry) === "" }))
   for (var i = 0; i < STATUS_ROLE_ORDER.length; i++) {
     var name = STATUS_ROLE_ORDER[i]
     others = others.concat(list.filter(function(entry) { return role(entry) === name }))
   }
   return others
+}
+
+// Configured indicator instances among the hosted records: with the Control
+// Center, one configured instance is hosted as several per-indicator slots.
+function hostedInstances(hosted) {
+  var seen = []
+  for (var i = 0; i < hosted.length; i++) {
+    var at = typeof hosted[i].instance === "number" ? hosted[i].instance : "slot" + i
+    if (seen.indexOf(at) === -1) seen.push(at)
+  }
+  return seen.length
 }
 
 // Reports whether required critical native indicators are covered by the
@@ -289,13 +330,14 @@ function criticalIndicatorCoverage(barConfig, settings, entries) {
   else if (settings.hosted !== null && settings.hosted.indexOf("omarchy.indicators") === -1
       && (!Array.isArray(settings.extraHosted) || settings.extraHosted.indexOf("omarchy.indicators") === -1)) status = "excluded_explicit_hosted"
   else if (configured.length === 0) status = "excluded_layout"
-  else if (hosted.length < configured.length) status = "dropped_capacity"
+  else if (hostedInstances(hosted) < configured.length) status = "dropped_capacity"
   else if (missingCritical.length > 0) status = "excluded_subset"
 
   return {
     status: status,
     configuredCount: configured.length,
-    hostedCount: hosted.length,
+    hostedCount: hostedInstances(hosted),
+    hostedSlots: hosted.length,
     coveredCritical: coveredCritical,
     missingCritical: missingCritical
   }

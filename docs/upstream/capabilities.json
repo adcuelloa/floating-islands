@@ -694,7 +694,7 @@
       "depends_on": ["omarchy.idle", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"],
       "integration": {"current": "hosted", "intended": "pending-review"},
       "placement": {
-        "current": "Configured native instances hosted in the status island; with the Control Center, the default inventory without Night Light, Do Not Disturb and Stay Awake, shown only while active",
+        "current": "Configured native instances hosted in the status island; with the Control Center, one native instance per indicator (default inventory without Night Light, Do Not Disturb and Stay Awake), each its own button leading the island, shown only while active",
         "proposed": null,
         "approval": "open",
         "rfc": "Q4"

@@ -206,9 +206,10 @@ Item {
       wait(20)
     }
 
+    // CC8.5: the tile draws the native recording glyph the bar shows.
     function test_screenRecordingIconUpdated() {
-      verify(Icons.screenRecord.stroke.indexOf("M16 13") === 0, "screenRecord uses Lucide video camcorder glyph")
-      verify(!Icons.screenRecord.fill, "screenRecord is no longer the old bullseye fill")
+      compare(Icons.screenRecord.glyph.codePointAt(0), 0xf0ec2, "screenRecord is Omarchy's native record glyph")
+      compare(Icons.screenRecord.stroke, "", "no Lucide camera stroke")
     }
 
     function test_bluetoothHeadingFixed() {

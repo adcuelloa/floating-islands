@@ -50,12 +50,13 @@ indicators, and their native button components. It substitutes synthetic
 services and subprocess results. It never executes a native action. It covers
 native reveal, click and tooltip delivery, refresh fan-out, service and widget
 availability, and indicator continuity when the Control Center entry changes.
-With the Control Center enabled (`HostedIsland.dynamicIndicators`), it also
-covers zero idle width with no hover reveal, activation and contraction
-geometry, a fixed right edge, a per-frame check that indicator glyphs stay
-inside their slot and the island and overlap no neighbour (expansion,
-multiple indicators, contraction, native hover reveal), rapid toggling,
-reduced motion, the optional Displays slot, and the
+With the Control Center enabled (`HostedIsland.dynamicIndicators`, one native
+instance per indicator), it also covers zero idle width, leading placement,
+per-button hover, pressed fill, tooltip and native action with several
+indicators active, the native widget never seeing hover (no reveal, nothing
+inactive under the pointer after a stop), a per-frame check while opening and
+closing (each glyph inside its own slot and the island, no overlap, no
+movement of the widgets to the right), rapid toggling, reduced motion, the optional Displays slot, and the
 restored native hover strip with the Control Center disabled. These states are
 synthetic. They do not replace a live recording, remote session or sudo
 acceptance.
