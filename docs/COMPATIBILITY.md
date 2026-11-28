@@ -261,7 +261,7 @@ routing and the shortcuts below.
 | Calendar (`omarchy.clock`) | Native clock island and calendar. `logic/Routes.js` maps the id to the calendar (summon opens on the focused output, hide closes on every output, open while any output shows it). Hover reveals seconds progressively; right-click cycles Omarchy's 10 native horizontal formats (plus custom `format`/`formatAlt`) and persists via `PluginShellApi.updateEntryInline("omarchy.clock", ...)` (falling back to `mutateShellConfig` when `omarchy.clock` is absent from `bar.layout`); middle-click invokes `omarchy-menu-timezone` via `Commons.Util.execArgv`. `Bar.qml` registers `ShellIpc` for `omarchy.clock` (`refresh`, `cycleFormat`, `open`, `close`, `show`, `hide`, `toggle`; `toggleWeekStart` is not implemented because `CalendarView` follows locale week start; hot-reload IPC replacement requires `omarchy restart shell` per item 9 above) | SUPER+CTRL+ALT+D works |
 | World clock (`omarchy.elsewhen`) | Not shown by default. `extraHosted: ["omarchy.elsewhen"]` hosts the stock widget itself (one icon button) | SUPER+CTRL+ALT+E works once hosted |
 | Weather (`omarchy.weather`) | Not shown by default. `extraHosted: ["omarchy.weather"]` hosts the stock widget (a short label) | SUPER+CTRL+ALT+W (`omarchy-notification-weather`) works once hosted |
-| Indicators (`omarchy.indicators`) | Not shown | None depends on it; the states still change from menus and hotkeys |
+| Indicators (`omarchy.indicators`) | Configured instances are hosted in the status island from all layout sections | Native indicator clicks and `omarchy.indicators refresh` |
 | System update (`omarchy.system-update`) | Not shown | None depends on it; `omarchy update` stays in the menu |
 
 **Visual constraints of `extraHosted`.** The widgets join the status island
@@ -271,16 +271,65 @@ itself until a forecast has loaded; until then it takes no room, and whether
 its panel can open from a hidden button has not been checked live. Neither
 widget has been looked at live in the islands yet.
 
-**Not shown yet: design direction.** No replacement is built; both may later
-live in compact indicators or the Control Center.
+### Native indicators
 
-- *Indicators.* Only active states matter: Do Not Disturb, Night Light,
-  stay-awake (idle inhibition) and screen recording, plus remote session and
-  reminders. A small glyph row that takes no room while nothing is active,
-  read from the first-party services a bar plugin may use (`omarchy.idle`,
-  `omarchy.nightlight`, `omarchy.notifications`, `omarchy.remote-session`);
-  states with no service (screen recording, passwordless sudo) need the
-  stock widget hosted instead. A click opens the matching toggle.
+Omarchy's `shell/plugins/bar/widgets/Indicators.qml` owns selection, grouping,
+actions and the `omarchy.indicators refresh` IPC target. Its manifest supports
+multiple instances and the inline `items` and `alwaysShow` settings. The widget
+also accepts the legacy `indicators` list. A missing or empty selection loads
+the default inventory below. Active indicators are grouped against the fixed
+edge, with new content extending away from it. The same widget is hosted per
+output, and `BarWidget.broadcast` refreshes all live instances through
+`PluginBarApi.moduleWidgets`.
+
+| Indicator | Native authority and pointer interaction |
+| --- | --- |
+| Passwordless sudo | Critical. `omarchy-sudo-passwordless --active` is probed on load and native refresh, including on enable, disable and expiry. Active click revokes the grant through the native helper, with native failure feedback. Inactive click opens the native grant prompt. |
+| Screen recording | Critical. `omarchy-capture-screenrecording --status` reports Omarchy's recorder. Active click stops it and inactive click opens the native recording menu. The installed 4.6 build also shows the recorder microphone's PipeWire level while that capture link is present. This does not represent general microphone use or arbitrary recorders. |
+| Remote session | Critical. The native `omarchy.remote-session` service observes gliff sessions. The active glyph and peer tooltip are informational. There is no inactive glyph or disconnect action. |
+| Reminder | Informational. The native `omarchy-reminder show --json` refresh loads queued reminders and the tooltip. Click shows the queue or opens the add-reminder flow when empty. A failed read clears the native display. |
+| Night Light | Informational. The native `omarchy.nightlight` proxy provides the setting and click toggles it. |
+| Do Not Disturb | Informational. The native `omarchy.notifications` proxy provides notification silencing and click toggles it. |
+| Stay Awake | Informational. The native `omarchy.idle` proxy provides idle inhibition and click toggles it. |
+
+The implementation above is in `shell/plugins/bar/indicators/` and
+`shell/Ui/BarIndicator.qml`, backed by the helpers under `bin/` and the
+first-party services under `shell/plugins/services/`. The native buttons
+provide pointer actions and tooltips. The inspected Omarchy versions do not set
+keyboard handlers, tab stops or explicit accessible names in those buttons.
+Floating Islands keeps its bar focusless. Native menus and existing shortcuts
+remain the keyboard routes where Omarchy provides them.
+
+With `alwaysShow: true`, inactive revealable glyphs retain their native slots
+and dimmed styling. The 4.6 widget also reveals them in the stock tray drawer.
+Floating Islands hosts configured tray entries in its status island, where they
+follow the same reveal rules as other hosted indicators. The 4.6 widget's hover
+zone extends beyond its implicit width. Omarchy 4.5 uses its widget bounds and
+can also reveal through the stock bar's centre region. This bar reserves a
+small hover strip inside its existing input rectangle when a revealable native
+group is idle, so the rest of the inactive row can collapse. A remote-only idle
+group takes zero space. The strip is 8 logical px at the default density, plus
+the normal spacing from a neighbouring slot. Its native interaction is pointer
+hover. The 4.6 native reveal area can cover a button's hover during expansion.
+The hosted slot resolves that button's registered hit box after layout settles
+and displays its native tooltip text through the existing bar tooltip.
+
+The full-bar API exposes narrow first-party service proxies. The standard
+widget entry facade grants routing and settings access but omits those proxies.
+Floating Islands forwards only the four required proxies to the registered
+first-party indicator widget. Unavailable proxies and failed native probes
+retain native behavior. The public proxy for an unloaded service may return
+default values, so an idle or empty slot alone cannot establish inactivity.
+
+`floating-islands geometry` reports configured coverage by critical indicator
+type. `floating-islands slots` reports registry and loader state, width and the
+idle reveal strip. These diagnostics describe configuration and presentation.
+They do not report private reminder or session details. Explicit host or
+indicator exclusions are respected and reported as missing coverage. Optional
+widgets yield capacity to configured native indicator instances. The same slot
+is not added twice when it appears in both automatic and explicit hosting
+requests. Deliberately overlapping native instances keep their own settings.
+
 - *System update.* A single dot or glyph that appears only while an update
   is available, with the version in its tooltip and `omarchy update` on a
   click. The stock widget already shows only while an update is available,

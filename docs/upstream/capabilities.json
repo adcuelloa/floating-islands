@@ -47,7 +47,7 @@
       "compat": {
         "baseline": "ok",
         "trunk": "broken",
-        "evidence": ["upstream c149addc: _setCenterHoverRevealSuppressed removed from PluginBarApi (caught once the contract checks one symbol per row)", "WidgetHosting.retire() assigns it; Qt 6.12 throws 'Cannot assign to non-existent property'"]
+        "evidence": ["upstream c149addc removed _setCenterHoverRevealSuppressed from PluginBarApi", "WidgetHosting sets that legacy callback only when present, and the strict contract still reports its absence"]
       },
       "contract_areas": ["widgets"],
       "fi_files": ["plugin/core/WidgetHosting.qml", "plugin/core/HostedBarApi.qml", "plugin/core/Facades.js"],
@@ -688,20 +688,20 @@
       "origin": "baseline",
       "upstream": {
         "ids": ["omarchy.indicators"],
-        "paths": ["shell/plugins/bar/widgets/Indicators.manifest.json"],
-        "api": []
+        "paths": ["shell/plugins/bar/widgets/Indicators.manifest.json", "shell/plugins/bar/widgets/Indicators.qml", "shell/Ui/BarWidget.qml"],
+        "api": ["fixedEdge", "moduleWidgets", "alwaysShow", "firstPartyServiceFor"]
       },
-      "depends_on": [],
-      "integration": {"current": "partial", "intended": "pending-review"},
+      "depends_on": ["omarchy.idle", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"],
+      "integration": {"current": "hosted", "intended": "pending-review"},
       "placement": {
-        "current": "not shown; 3 states as experimental Control Center toggles",
+        "current": "Configured native instances hosted in the status island",
         "proposed": null,
         "approval": "open",
         "rfc": "Q4"
       },
-      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": []},
-      "contract_areas": [],
-      "fi_files": ["plugin/widgets/ControlCenterView.qml", "plugin/logic/ControlCenter.js"],
+      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": ["Indicator contract rows pass against Omarchy 4.5.0-3 and the tested 4.6.0rc1-2 package"]},
+      "contract_areas": ["indicators"],
+      "fi_files": ["plugin/logic/Settings.js", "plugin/core/WidgetHosting.qml", "plugin/widgets/HostedIsland.qml"],
       "blockers": [],
       "issue": null,
       "reviewed": "ac2690cd7be4f47e4a255f5e2e78d904d436b068"

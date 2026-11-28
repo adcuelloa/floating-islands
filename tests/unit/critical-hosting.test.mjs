@@ -29,6 +29,25 @@ test("critical indicators are not displaced at MAX_HOSTED saturation and preserv
   assert.deepEqual(coverage.missingCritical, []);
 });
 
+test("optional capacity is independent of indicator ordering and explicit extras", () => {
+  const right = Array.from({ length: 26 }, (_, i) => "user.widget" + i);
+  const indicator = "omarchy.indicators";
+  const layout = { centerBegin: [indicator], right };
+  for (const islands of [
+    { hosted: [indicator, ...right] },
+    { hosted: [...right, indicator] },
+    { hosted: right, extraHosted: [indicator, indicator] },
+  ]) {
+    const barConfig = { layout, islands };
+    const settings = Settings.read(barConfig, "islands");
+    const entries = plain(Settings.hostedEntries(barConfig, settings));
+    assert.equal(entries.length, Settings.MAX_HOSTED);
+    assert.equal(entries.filter((entry) => entry.id === indicator).length, 1);
+    assert.deepEqual(entries.filter((entry) => entry.id !== indicator).map((entry) => entry.id), right.slice(0, Settings.MAX_HOSTED - 1));
+    assert.equal(Settings.criticalIndicatorCoverage(barConfig, settings, entries).status, "covered");
+  }
+});
+
 test("multiple omarchy.indicators instances preserve subsets, legacy indicators key, alwaysShow, and distinct slot keys", () => {
   const barConfig = {
     layout: {

@@ -71,7 +71,6 @@ Column {
   property string selectedName: ""
   property bool customScaleOpen: false
   property string customScaleInputText: ""
-  property bool moreOptionsOpen: false
   property int _txSeq: 0
 
   // Transient recoverable error dismissal (critical/unknown errors persist).
@@ -1852,52 +1851,90 @@ Column {
         }
       }
 
-      // Progressive disclosure toggle for secondary controls (global desktop text size).
-      IslandButton {
-        id: moreOptionsBtn
-        objectName: "moreDisplayOptionsToggle"
-        visible: !!detailCard.d && detailCard.d.enabled
+      // Global desktop text size is applied directly, outside the monitor draft.
+      Column {
+        objectName: "displaysTextSizeGroup"
         width: parent.width
-        theme: root.theme
-        restColor: root.theme.raised
-        radius: Math.round(10 * root.s)
-        horizontalPadding: Math.round(10 * root.s)
-        reachSide: 0
-        contentSpacing: Math.round(8 * root.s)
-        implicitHeight: Math.round(30 * root.s)
-        showFocus: activeFocus && root.keyboardShown
-        activeFocusOnTab: true
-        accessibleName: root.moreOptionsOpen
-          ? root.strings.t("controlCenter.displays.lessOptions")
-          : root.strings.t("controlCenter.displays.moreOptions")
-        onClicked: function(button) { if (button === Qt.LeftButton) root.moreOptionsOpen = !root.moreOptionsOpen }
-        Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.moreOptionsOpen = !root.moreOptionsOpen
-            event.accepted = true
+        spacing: Math.round(5 * root.s)
+
+        Item {
+          width: parent.width
+          height: Math.max(tsLabel.implicitHeight, tsVal.implicitHeight)
+
+          Text {
+            id: tsLabel
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: root.strings.t("controlCenter.displays.textSize")
+            color: root.theme.secondaryText
+            font.family: root.theme.textFamily
+            font.pixelSize: Math.round(11 * root.theme.fontScale)
+          }
+
+          Text {
+            id: tsVal
+            objectName: "displaysTextSizeValue"
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: root.textSizePx + "px"
+            color: root.theme.foreground
+            font.family: root.theme.monoFamily
+            font.pixelSize: Math.round(11 * root.theme.fontScale)
+            font.weight: Font.Medium
           }
         }
 
-        Text {
-          anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-          width: Math.max(0, moreOptionsBtn.width - 2 * moreOptionsBtn.horizontalPadding - Math.round(14 * root.s) - moreOptionsBtn.contentSpacing)
-          textFormat: Text.PlainText
-          elide: Text.ElideRight
-          text: root.moreOptionsOpen
-            ? root.strings.t("controlCenter.displays.lessOptions")
-            : root.strings.t("controlCenter.displays.moreOptions")
-          color: root.theme.secondaryText
-          font.family: root.theme.textFamily
-          font.pixelSize: Math.round(11 * root.theme.fontScale)
-          font.weight: Font.Medium
-        }
+        Flow {
+          width: parent.width
+          spacing: Math.round(5 * root.s)
 
-        StrokeIcon {
-          anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-          icon: Icons.chevron
-          size: Math.round(13 * root.s)
-          color: root.theme.secondaryText
-          rotation: root.moreOptionsOpen ? -90 : 90
+          Repeater {
+            model: Displays.TEXT_SIZE_STOPS
+
+            IslandButton {
+              id: tsBtn
+              required property int modelData
+              readonly property bool isCurrent: root.textSizePx === modelData
+
+              objectName: "textSizeChip:" + modelData
+              theme: root.theme
+              restColor: isCurrent ? root.theme.accent : root.theme.raised
+              hoverColor: isCurrent ? root.accentHover : root.theme.hover
+              pressedColor: isCurrent ? root.accentPressed : root.theme.pressed
+              radius: Math.round(8 * root.s)
+              horizontalPadding: Math.round(8 * root.s)
+              reachSide: 0
+              implicitHeight: Math.round(24 * root.s)
+              showFocus: activeFocus && root.keyboardShown
+              activeFocusOnTab: true
+              accessibleName: root.strings.t("controlCenter.displays.textSize") + " " + modelData + "px"
+              function applyTextSize() {
+                if (root.provider && typeof root.provider.setTextSize === "function") {
+                  root.provider.setTextSize(tsBtn.modelData)
+                }
+              }
+
+              onClicked: function(button) { if (button === Qt.LeftButton) applyTextSize() }
+              Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                  applyTextSize()
+                  event.accepted = true
+                }
+              }
+
+              Text {
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                textFormat: Text.PlainText
+                text: tsBtn.modelData + "px"
+                color: tsBtn.isCurrent ? root.theme.accentForeground : root.theme.secondaryText
+                font.family: root.theme.monoFamily
+                font.pixelSize: Math.round(10.5 * root.theme.fontScale)
+                font.weight: tsBtn.isCurrent ? Font.DemiBold : Font.Normal
+              }
+            }
+          }
         }
       }
 
@@ -2048,98 +2085,6 @@ Column {
         font.family: root.theme.textFamily
         font.pixelSize: Math.round(12 * root.theme.fontScale)
         font.weight: Font.DemiBold
-      }
-    }
-  }
-
-  // ------------------------------------------------ global desktop text size (progressive disclosure)
-  Rectangle {
-    id: textSizeCard
-    objectName: "displaysTextSizeCard"
-    visible: root.hasDisplays && root.moreOptionsOpen
-    width: parent.width
-    implicitHeight: textSizeCol.implicitHeight + 2 * root.cardPadding
-    radius: Math.round(16 * root.s)
-    color: root.theme.surface
-
-    Column {
-      id: textSizeCol
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.top: parent.top
-      anchors.margins: root.cardPadding
-      spacing: Math.round(6 * root.s)
-
-      Item {
-        width: parent.width
-        height: Math.max(tsLabel.implicitHeight, tsVal.implicitHeight)
-
-        Text {
-          id: tsLabel
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: root.strings.t("controlCenter.displays.textSize")
-          color: root.theme.secondaryText
-          font.family: root.theme.textFamily
-          font.pixelSize: Math.round(11 * root.theme.fontScale)
-        }
-
-        Text {
-          id: tsVal
-          objectName: "displaysTextSizeValue"
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: root.textSizePx + "px"
-          color: root.theme.foreground
-          font.family: root.theme.monoFamily
-          font.pixelSize: Math.round(11 * root.theme.fontScale)
-          font.weight: Font.Medium
-        }
-      }
-
-      Flow {
-        width: parent.width
-        spacing: Math.round(5 * root.s)
-
-        Repeater {
-          model: Displays.TEXT_SIZE_STOPS
-
-          IslandButton {
-            id: tsBtn
-            required property int modelData
-            readonly property bool isCurrent: root.textSizePx === modelData
-
-            objectName: "textSizeChip:" + modelData
-            theme: root.theme
-            restColor: isCurrent ? root.theme.accent : root.theme.raised
-            hoverColor: isCurrent ? root.accentHover : root.theme.hover
-            pressedColor: isCurrent ? root.accentPressed : root.theme.pressed
-            radius: Math.round(8 * root.s)
-            horizontalPadding: Math.round(8 * root.s)
-            reachSide: 0
-            implicitHeight: Math.round(24 * root.s)
-            showFocus: activeFocus && root.keyboardShown
-            activeFocusOnTab: true
-            accessibleName: root.strings.t("controlCenter.displays.textSize") + " " + modelData + "px"
-            onClicked: function(button) {
-              if (button === Qt.LeftButton && root.provider && typeof root.provider.setTextSize === "function") {
-                root.provider.setTextSize(tsBtn.modelData)
-              }
-            }
-
-            Text {
-              anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-              textFormat: Text.PlainText
-              text: tsBtn.modelData + "px"
-              color: tsBtn.isCurrent ? root.theme.accentForeground : root.theme.secondaryText
-              font.family: root.theme.monoFamily
-              font.pixelSize: Math.round(10.5 * root.theme.fontScale)
-              font.weight: tsBtn.isCurrent ? Font.DemiBold : Font.Normal
-            }
-          }
-        }
       }
     }
   }

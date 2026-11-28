@@ -31,6 +31,17 @@ Scope {
   readonly property var owners: new Map()
   readonly property var foreignPopoutMarker: ({ foreign: true })
 
+  function nativeIndicatorEntry(id) {
+    var registry = root.bar.barWidgetRegistry
+    var entry = registry && registry.widgets ? registry.widgets[id] : null
+    return !!(entry && entry.metadata && entry.metadata.firstParty === true)
+  }
+
+  function indicatorService(id) {
+    if (["omarchy.idle", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"].indexOf(id) === -1) return null
+    return root.shell && typeof root.shell.firstPartyServiceFor === "function" ? root.shell.firstPartyServiceFor(id) : null
+  }
+
   function facadeFor(moduleName) {
     var id = String(moduleName || "")
     if (!id) return null
@@ -47,7 +58,7 @@ Scope {
       moduleName: id,
       shell: entryShell,
       _barSizeFor: function(screenName) { return root.bar.barSizeFor(screenName) },
-      _showTooltip: function(target, text) { root.bar.showTooltip(target, text) },
+      _showTooltip: function(target, text) { root.bar.showTooltip(target, text, id === "omarchy.indicators") },
       _hideTooltip: function(target) { root.bar.hideTooltip(target) },
       _registerClickTarget: function(target) { root.registerClickTarget(id, target) },
       _unregisterClickTarget: function(target) { root.unregisterClickTarget(id, target) },
@@ -58,10 +69,20 @@ Scope {
       _popoutCardFor: function(owner) { return null },
       _targetBelongsToWindow: function(target, window) { return root.targetBelongsToWindow(target, window) },
       _moduleWidgets: function(requested) { return String(requested || "") === id ? root.itemsFor(id) : [] },
-      _run: function(command) { if (command) Commons.Util.execDetached(String(command)) },
-      _setCenterHoverRevealSuppressed: function(value) { }
+      _run: function(command) { if (command) Commons.Util.execDetached(String(command)) }
     })
     if (!api) return null
+    if ("_setCenterHoverRevealSuppressed" in api) api._setCenterHoverRevealSuppressed = function(_) {}
+
+    if (id === "omarchy.indicators") {
+      api._entryShell = entryShell
+      api._indicatorServiceLookup = function(requested) {
+        return root.nativeIndicatorEntry(id) ? root.indicatorService(requested) : null
+      }
+      api.shell = Qt.binding(function() {
+        return entryShell && root.nativeIndicatorEntry(id) ? api.indicatorShell : entryShell
+      })
+    }
 
     api.foreground = Qt.binding(function() { return root.bar.theme.foreground })
     api.barForeground = Qt.binding(function() { return root.bar.theme.foreground })
@@ -84,14 +105,14 @@ Scope {
   readonly property var callbackNames: [
     "_barSizeFor", "_showTooltip", "_hideTooltip", "_registerClickTarget", "_unregisterClickTarget",
     "_requestPopout", "_releasePopout", "_switchPanelFrom", "_notePopoutCard", "_popoutCardFor",
-    "_targetBelongsToWindow", "_moduleWidgets", "_run", "_setCenterHoverRevealSuppressed"
+    "_targetBelongsToWindow", "_moduleWidgets", "_run", "_setCenterHoverRevealSuppressed", "_indicatorServiceLookup", "_entryShell"
   ]
 
   // Freezes a facade at its last values (assigning drops the bindings to this
   // bar) and cuts its callbacks, so widgets torn down after this hosting read
   // plain values and their late calls do nothing.
   function retire(api) {
-    var bound = ["foreground", "barForeground", "background", "urgent", "fontFamily", "position", "barSize", "layoutConfig"]
+    var bound = ["foreground", "barForeground", "background", "urgent", "fontFamily", "position", "barSize", "layoutConfig", "shell"]
     for (var i = 0; i < bound.length; i++) api[bound[i]] = api[bound[i]]
     for (var j = 0; j < root.callbackNames.length; j++) {
       var cb = root.callbackNames[j]

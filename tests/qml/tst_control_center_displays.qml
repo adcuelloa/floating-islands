@@ -62,8 +62,6 @@ Item {
         "controlCenter.displays.modeMirror": "Mirror",
         "controlCenter.displays.modeSingle": "Single",
         "controlCenter.displays.mirrorSource": "Mirror source",
-        "controlCenter.displays.moreOptions": "More display options",
-        "controlCenter.displays.lessOptions": "Fewer options",
         "controlCenter.displays.modeNativeHint": "Switching between Extend, Mirror, and Single opens native Display settings.",
         "controlCenter.displays.dockedScaleConflict": "Changing built-in display scale while docked conflicts with native clamshell sync. Use All display settings instead.",
         "controlCenter.brightness": "Brightness",
@@ -526,15 +524,22 @@ Item {
       wait(20)
       compare(fakeDisplays.confirmCount, 1)
 
-      // Expand progressive disclosure for desktop text size (non-transactional).
-      var moreToggle = find(view, "moreDisplayOptionsToggle")
-      verify(moreToggle !== null && moreToggle.visible)
-      mouseClick(moreToggle)
-      wait(10)
+      // Global text size follows refresh rate and bypasses monitor transactions.
+      compare(find(view, "moreDisplayOptionsToggle"), null)
+      var textSize = find(view, "displaysTextSizeGroup")
+      var refresh = find(view, "selectedDisplayRefresh")
+      verify(textSize.visible)
+      verify(textSize.y > refresh.mapToItem(textSize.parent, 0, 0).y)
       var ts16 = find(view, "textSizeChip:16")
       mouseClick(ts16)
       wait(10)
       compare(fakeDisplays.lastTextSizeCall, 16)
+      var ts12 = find(view, "textSizeChip:12")
+      ts12.forceActiveFocus()
+      keyClick(Qt.Key_Return)
+      compare(fakeDisplays.lastTextSizeCall, 12)
+      compare(fakeDisplays.applyCount, 2)
+      compare(fakeDisplays.confirmCount, 1)
       verify(!find(view, "displaysDraftBadge").visible)
     }
 

@@ -254,29 +254,24 @@ Item {
     }
 
     function test_batteryGlyphFillGeometry() {
-      // CC7.9: BatteryGlyph interior fill geometry across percentages (0%, 10%, 50%, 80%, 100%)
       var fill = find(batteryBtn, "batteryLevelFill")
       verify(fill !== null)
-      fakePower.batteryInfo = ({ present: true, percent: 80, status: "holding", charging: false, timeSeconds: 0, rateWatts: 0 })
-      wait(10)
-      var w80 = fill.width
-      var h80 = fill.height
-      verify(h80 >= 4, "80% fill height fills inner cavity cleanly at bar size")
-      verify(w80 >= 6, "80% fill width is proportional at bar size")
-
-      fakePower.batteryInfo = ({ present: true, percent: 100, status: "full", charging: false, timeSeconds: 0, rateWatts: 0 })
-      wait(10)
-      var w100 = fill.width
-      verify(w100 > w80, "100% fill is wider than 80% fill")
-      verify(fill.x + w100 <= Math.round(17 * 17 / 24), "100% fill does not overflow inner cavity right stroke")
-
-      fakePower.batteryInfo = ({ present: true, percent: 50, status: "discharging", charging: false, timeSeconds: 3600, rateWatts: 10 })
-      wait(10)
-      verify(fill.width > 0 && fill.width < w80, "50% fill sits between low and 80%")
-
-      fakePower.batteryInfo = ({ present: true, percent: 10, status: "discharging", charging: false, timeSeconds: 600, rateWatts: 10 })
-      wait(10)
-      verify(fill.width >= 2 && fill.width < w80, "10% low fill remains visible without clipping")
+      var glyph = fill.parent.parent
+      compare(glyph.size, 17)
+      var unit = 17 / 24
+      var halfStroke = glyph.strokeWidth / 2
+      fuzzyCompare(fill.x, (2 + halfStroke) * unit, 0.001)
+      fuzzyCompare(fill.y, (7 + halfStroke) * unit, 0.001)
+      fuzzyCompare(fill.height, (10 - glyph.strokeWidth) * unit, 0.001)
+      for (const level of [0, 10, 50, 80, 100]) {
+        fakePower.batteryInfo = ({ present: true, percent: level, status: "discharging", charging: false })
+        fuzzyCompare(fill.width, (16 - glyph.strokeWidth) * unit * level / 100, 0.001)
+        compare(fill.visible, level > 0)
+      }
+      fuzzyCompare(fill.x + fill.width, (18 - halfStroke) * unit, 0.001)
+      fakePower.batteryInfo = ({ present: true, percent: 50, status: "charging", charging: true })
+      verify(!fill.visible)
+      verify(find(batteryBtn, "batteryChargingIcon").visible)
     }
 
     function test_iconOnlyAndPercentageToggle() {

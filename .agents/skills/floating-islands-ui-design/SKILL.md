@@ -14,16 +14,20 @@ Practical design and visual-verification guide for Floating Islands QML views
 
 ## 1. Native-First Investigation & Implementation Workflow
 
-Floating Islands complements Omarchy and must not become a parallel shell implementation. Before building or extending any native-related capability:
+Before designing a native-related change, read the installed Omarchy widgets, panels, services, models, helpers, and defaults under `/usr/share/omarchy/shell/` and `/usr/share/omarchy/bin/`. Record the installed version, the paths you inspected, and any assumptions that still need a trial. Check four dimensions:
 
-1. **Inspect the installed Omarchy implementation first:** Read the actual installed widgets, panels, services, models, helpers, and defaults under `/usr/share/omarchy/shell/` and `/usr/share/omarchy/bin/` (do not assume upstream branch docs match the installed build).
-2. **Identify default native behavior and capabilities:** Record what Omarchy already computes, watches, persists, or exposes through public APIs and CLI helpers.
-3. **Prefer direct component reuse** where Omarchy's public plugin contract supports it.
-4. **Otherwise reuse native services, models, and helpers** (`firstPartyServiceFor`, Quickshell services, `omarchy-*` helpers) behind Floating Islands' own theme-aware presentation.
-5. **Preserve native semantics, safety, and configuration:** Keep power-source policies, transition guards, accessibility, and non-destructive config behavior coherent with Omarchy.
-6. **Add custom logic only for meaningful improvements** (e.g. Floating Islands card composition, optical icon alignment, unified Control Center UX). Native-first does **not** require visually cloning Omarchy or coupling to private upstream internals.
-7. **Native Fallback Elimination:** Keep explicit native fallback actions (`summonPanel` / hosted native panels) visible only while they provide meaningful capabilities not covered by Floating Islands. Remove redundant fallback actions once functional parity is verified (including hardware-dependent capabilities, native semantics, accessibility, and safety), while preserving underlying native components and restoring fallback access if upstream adds relevant uncovered functionality.
-8. **Document intentional deviations and upstream dependencies** in `docs/COMPATIBILITY.md`, `tests/contract/contract.tsv`, and `docs/upstream/capabilities.json`. When upstream introduces an equivalent or superior native mechanism, prefer simplifying or removing redundant custom logic.
+| Dimension | Inspect in the installed build |
+| --- | --- |
+| Functionality | Capabilities, state authority and lifecycle, actions, hardware or service requirements, and unavailable or failed states |
+| Interaction | Pointer and hover targets, menus, shortcuts, keyboard navigation, focus, accessibility, and discoverability |
+| Presentation | Placement, grouping, width and height, active and idle visibility, expansion, theme, scale, and output differences |
+| Implementation | Reusable components, public APIs, services, models, helpers, IPC, inline settings, and capability contracts |
+
+Use those findings to choose direct native reuse first, then a lightweight adaptation, then custom presentation over native authority. Add functionality only for a demonstrated gap. Exercise native behavior at the actual integration boundary, including clipped hover or focus targets and unavailable services. Preserve native safety cues, settings, and access when idle geometry conflicts with discoverability.
+
+Keep explicit native handover actions where they provide meaningful capability. Remove a redundant action after verifying parity across functionality, interaction, configuration, hardware, safety, and accessibility. Preserve native registration and restore visible handover if upstream introduces a new gap.
+
+Record material dependencies in `tests/contract/contract.tsv` and `docs/upstream/capabilities.json`. Record intentional deviations and validation limits in `docs/COMPATIBILITY.md`. Revisit custom logic when upstream supplies equivalent behavior.
 
 ### Upstream Governance Separation
 

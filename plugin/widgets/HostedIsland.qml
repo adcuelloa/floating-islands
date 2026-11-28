@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../components"
 import "../logic/Hosted.js" as Hosted
+import "../logic/Settings.js" as Settings
 
 // Bar widgets this bar does not draw itself (network, power, a user's audio
 // plugin, ...), each loaded from the shell's widget registry and given the
@@ -22,8 +23,7 @@ Island {
   readonly property bool empty: implicitWidth <= paddingLeft + paddingRight + 2 * borderWidth + 0.5
   opacity: empty ? 0 : 1
   // As in the other islands: buttons sit buttonInset from the island's edge.
-  // Spacing is managed per shown slot so zero-width collapsed widgets (such as
-  // idle omarchy.indicators) leave no residual itemGap while staying alive.
+  // Spacing is managed per occupied slot. Collapsed widgets stay alive.
   paddingLeft: theme.m.buttonInset
   paddingRight: theme.m.buttonInset
   spacing: 0
@@ -95,17 +95,58 @@ Island {
       required property string wid
       readonly property alias fill: fill
       readonly property bool replaced: Array.isArray(root.replacedIds) && root.replacedIds.indexOf(slot.moduleName) !== -1
+      readonly property bool indicator: slot.moduleName === "omarchy.indicators"
+        && !!(slot.registered && slot.registered.metadata && slot.registered.metadata.firstParty === true)
       readonly property bool shown: !replaced && slot.visual !== null && slot.visual.visible && slot.visual.implicitWidth > 0
+      // Keep a narrow native hover strip inside the existing input region.
+      readonly property bool idleReveal: indicator && !replaced && slot.visual !== null && slot.visual.visible
+        && slot.visual.implicitWidth === 0 && slot.visual.implicitHeight > 0 && slot.settings.alwaysShow !== true
+        && Settings.indicatorItems(slot.settings).some(function(id) { return id !== "RemoteSession" })
+      readonly property real revealWidth: 2 * root.theme.m.buttonInset
       readonly property bool hasPrecedingVisible: {
         if (leadingLoader.active) return true
         for (var k = 0; k < index; k++) {
           var prev = slots.itemAt(k)
-          if (prev && prev.shown) return true
+          if (prev && prev.implicitWidth > 0) return true
         }
         return false
       }
-      readonly property real gap: shown && hasPrecedingVisible ? root.theme.m.itemGap : 0
-      readonly property real contentWidth: shown ? Math.max(slot.width, root.theme.m.statusSlot) : 0
+      readonly property real gap: contentWidth > 0 && hasPrecedingVisible ? root.theme.m.itemGap : 0
+      readonly property real contentWidth: shown ? Math.max(slot.visual.implicitWidth, root.theme.m.statusSlot)
+        : (idleReveal ? revealWidth : 0)
+      property var indicatorTooltipTarget: null
+
+      // The installed 4.6 native reveal zone is above the buttons. It takes
+      // hover while presses still reach the native button. Use the button's
+      // registered hit box and native tooltip text when its hover is covered.
+      function updateIndicatorTooltip() {
+        const widget = slot.registeredItem
+        const api = widget ? widget.bar : null
+        if (!api) return
+        let target = null
+        if (cell.indicator && shown && hover.hovered && !("centerSectionRevealHeld" in api)) {
+          const point = hover.point.scenePosition
+          const targets = api.clickTargets
+          for (let k = 0; k < targets.length; k++) {
+            const button = targets[k]
+            if (!button || !button.visible || !button.enabled || button.concealed || !button.tooltipText) continue
+            let ancestor = button.parent
+            while (ancestor && ancestor !== widget) ancestor = ancestor.parent
+            if (!ancestor) continue
+            const local = button.mapFromItem(null, point.x, point.y)
+            if (local.x >= 0 && local.x < button.width && local.y >= 0 && local.y < button.height) {
+              target = button
+              break
+            }
+          }
+        }
+        if (indicatorTooltipTarget === target) return
+        if (indicatorTooltipTarget) api.hideTooltip(indicatorTooltipTarget)
+        indicatorTooltipTarget = target
+        if (target) api.showTooltip(target, target.tooltipText)
+      }
+
+      onContentWidthChanged: if (indicator && hover.hovered) indicatorTooltipSettle.restart()
 
       objectName: "hostedSlot"
 
@@ -117,6 +158,7 @@ Island {
           live: slot.registered !== null && !!slot.registered.component,
           loader: slot.status,
           visible: cell.shown,
+          idleReveal: cell.idleReveal,
           width: cell.contentWidth,
           loads: slot.loads
         }
@@ -126,6 +168,7 @@ Island {
       // Never hidden: `shown` reads the widget's effective visibility, which a
       // hidden cell would force to false. An absent widget takes no width.
       width: gap + contentWidth
+      implicitWidth: contentWidth
       height: root.theme.m.islandHeight - 2 * root.theme.m.buttonInset
 
       Item {
@@ -170,7 +213,9 @@ Island {
           property var registeredItem: null
           property int loads: 0
 
-          anchors.centerIn: parent
+          anchors.verticalCenter: parent.verticalCenter
+          anchors.horizontalCenter: cell.indicator ? undefined : parent.horizontalCenter
+          anchors.right: cell.indicator ? parent.right : undefined
           active: widgetComponent !== null
           sourceComponent: widgetComponent
           // Bar widgets are Items; anything else is not drawn.
@@ -179,7 +224,11 @@ Island {
           // Visibility must not depend on width: the width reads the widget's
           // effective visibility, which a hidden Loader would force to false.
           visible: status === Loader.Ready
-          width: visual && visual.visible ? visual.implicitWidth : 0
+          // The 4.5 widget also has a HoverHandler on its root Item. Give
+          // that root the strip's width. Newer widgets reach left of the
+          // zero-width origin with their own out-of-bounds handler.
+          width: cell.idleReveal && registeredItem && registeredItem.bar && ("centerSectionRevealHeld" in registeredItem.bar)
+            ? cell.revealWidth : (visual && visual.visible ? visual.implicitWidth : 0)
           height: visual ? visual.implicitHeight : 0
 
           function withdraw() {
@@ -220,12 +269,23 @@ Island {
           Timer { id: injectAgain; interval: 0; onTriggered: slot.inject() }
         }
 
-        // On the cell, below the widget: here it observes hover without taking it
-        // from the widget, whose tooltips depend on its own hover.
-        HoverHandler { id: hover }
+        HoverHandler {
+          id: hover
+          blocking: false
+          onHoveredChanged: if (cell.indicator) indicatorTooltipSettle.restart()
+          onPointChanged: if (cell.indicator && hovered) indicatorTooltipSettle.restart()
+        }
 
-        // Above the widget, so it sees a press before the widget's own MouseArea
-        // accepts it. A passive grab: delivery continues to the widget.
+        // Let the native reveal and the island's positioners settle before
+        // resolving the button at the pointer.
+        Timer {
+          id: indicatorTooltipSettle
+          interval: 32
+          onTriggered: cell.updateIndicatorTooltip()
+        }
+
+        // Observe a press before the widget handles it. Delivery continues
+        // to the widget's own MouseArea.
         Item {
           anchors.fill: parent
           z: 1

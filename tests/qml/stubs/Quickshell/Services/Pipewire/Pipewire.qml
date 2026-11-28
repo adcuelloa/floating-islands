@@ -8,4 +8,5 @@ QtObject {
   property var preferredDefaultAudioSink: null
   property var preferredDefaultAudioSource: null
   property var nodes: ({ values: [] })
+  property var linkGroups: ({ values: [] })
 }

@@ -5,8 +5,8 @@ import "../../plugin/theme"
 import "../../plugin/widgets"
 
 // Verifies HostedIsland hosting of single and multiple omarchy.indicators-shaped
-// instances across idle (0 px with zero residual itemGap), active, alwaysShow,
-// clipped hiddenBlockZone, and generic hosted-widget coexistence.
+// instances across idle reveal, active, alwaysShow, and generic hosted
+// coexistence. The native compatibility fixture exercises the real handler.
 Item {
   id: scene
   width: 600
@@ -21,7 +21,7 @@ Item {
     property string position: "top"
     property var publicLayout: ({})
     property var shell: null
-    property var barWidgetRegistry: ({ widgets: {} })
+    property var barWidgetRegistry: registry
     property string pluginId: "floating-islands"
     function barSizeFor() { return 40 }
     function showTooltip() {}
@@ -139,9 +139,10 @@ Item {
       compare(ind.moduleName, "omarchy.indicators")
       compare(ind.settings.items.length, 3)
 
-      // Idle: 0 px width, HostedIsland is empty.
-      verify(island.empty, "idle indicators collapse HostedIsland to empty")
-      compare(island.describeSlots()[0].width, 0)
+      // Idle: the revealable group leaves only its narrow hover strip.
+      verify(!island.empty)
+      compare(island.describeSlots()[0].width, 2 * testTheme.m.buttonInset)
+      compare(island.describeSlots()[0].idleReveal, true)
 
       // Individual active: Recording
       ind.recordingActive = true
@@ -162,7 +163,7 @@ Item {
       ind.sudoActive = false
       ind.remoteActive = false
       wait(50)
-      verify(island.empty)
+      compare(island.describeSlots()[0].width, 2 * testTheme.m.buttonInset)
 
       // Unavailable / unplaced
       island.entries = []
@@ -171,10 +172,10 @@ Item {
       compare(island.describeSlots().length, 0)
     }
 
-    function test_idleIndicatorsLeaveZeroResidualGapBesideGenericWidget() {
+    function test_activeOnlyIndicatorsLeaveZeroResidualGapBesideGenericWidget() {
       island.entries = [
         { id: "omarchy.power", settings: {} },
-        { id: "omarchy.indicators", settings: { items: ["ScreenRecording"] }, extra: true }
+        { id: "omarchy.indicators", settings: { items: ["RemoteSession"] }, extra: true }
       ]
       wait(50)
 
@@ -191,7 +192,7 @@ Item {
       compare(island.implicitWidth, expectedWidth)
 
       // Activating indicator adds itemGap + contentWidth cleanly.
-      ind.recordingActive = true
+      ind.remoteActive = true
       wait(50)
       verify(slots[1].width >= testTheme.m.itemGap + testTheme.m.statusSlot)
     }
@@ -212,9 +213,9 @@ Item {
       compare(second.settings.items, ["NightLight"])
       compare(hosting.itemsFor("omarchy.indicators").length, 2)
 
-      // First is idle (0 px), second has alwaysShow: true (48 px).
+      // First preserves idle reveal, second has alwaysShow: true (48 px).
       var slots = findHostedSlots(island, [])
-      compare(slots[0].width, 0)
+      compare(slots[0].width, 2 * testTheme.m.buttonInset)
       verify(slots[1].width >= 48)
     }
   }

@@ -107,8 +107,8 @@ Item {
   readonly property Connectivity connectivity: Connectivity { active: root.settings.controlCenter }
   // The power profile, read while the Control Center is enabled.
   readonly property PowerProfileAdapter powerProfile: PowerProfileAdapter { active: root.settings.controlCenter }
-  // Critical privacy/security indicators: provisional adapter isolated/disabled
-  // for this CC3 media-focused preview; native omarchy.indicators remains active.
+  // Native omarchy.indicators owns its state and remains hosted independently
+  // of Control Center. Leave the provisional adapter disabled.
   readonly property IndicatorsAdapter indicators: IndicatorsAdapter {
     active: false
     remoteSessionService: null
@@ -195,7 +195,12 @@ Item {
   }
 
   function debugBarGeometry() {
-    return root.surfaces.map(function(surface) { return surface.describe() })
+    var coverage = Settings.criticalIndicatorCoverage(root.barConfig, root.settings, root.hostedEntries)
+    return root.surfaces.map(function(surface) {
+      var description = surface.describe()
+      description.criticalIndicatorCoverage = coverage
+      return description
+    })
   }
 
   // ------------------------------------------------------------ actions
@@ -243,13 +248,15 @@ Item {
   property var tooltipTarget: null
   property string tooltipText: ""
   property bool tooltipShown: false
+  property bool tooltipPrivate: false
 
-  function showTooltip(target, text) {
+  function showTooltip(target, text, privateContent) {
     var clean = String(text || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 300)
     if (!target || !clean) return root.hideTooltip(root.tooltipTarget)
     if (target !== root.tooltipTarget) console.info(root.pluginId + ": tooltip requested")
     root.tooltipTarget = target
     root.tooltipText = clean
+    root.tooltipPrivate = privateContent === true
     if (!root.tooltipShown) tooltipDelay.restart()
   }
 
@@ -369,7 +376,7 @@ Item {
 
     // The last tooltip request from a hosted widget, for diagnostics.
     function tooltip(): string {
-      return JSON.stringify({ requested: root.tooltipTarget !== null, shown: root.tooltipShown, text: root.tooltipText })
+      return JSON.stringify({ requested: root.tooltipTarget !== null, shown: root.tooltipShown, text: root.tooltipPrivate ? "" : root.tooltipText })
     }
 
     // The calendar on the focused output (for a hotkey).

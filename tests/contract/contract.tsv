@@ -107,6 +107,17 @@ widgets	$OMARCHY/shell/shell.qml	F	widgetApi.widgets = shell.publicBarWidgetSnap
 widgets	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	typeof bar.barSizeFor === "function"	hosted panels clear the islands via barSizeFor
 widgets	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	root.bar.targetBelongsToWindow(target, root.anchorWindow)	click-target forwarding
 
+# --- native indicators hosted through the registry and the bar facade
+indicators	$OMARCHY/shell/Ui/BarWidget.qml	F	property string fixedEdge: "center"	the host fixes the end of the indicator slot
+indicators	$OMARCHY/shell/Ui/BarWidget.qml	F	bar.moduleWidgets(moduleName)	native refresh fans out across hosted instances and outputs
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	setting("alwaysShow", false)	explicit reveal preference survives hosting
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	function setIndicatorAreaHovered(hovered)	the native widget handles pointer reveal
+indicators	$OMARCHY/shell/Ui/WidgetButton.qml	F	property string tooltipText: ""	native text supplies hosted indicator tooltips
+indicators	$OMARCHY/shell/Ui/WidgetButton.qml	F	property bool concealed: false	hidden indicators are excluded from tooltip hit testing
+indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	property bool active: false	remote-session activity is read by the native widget
+indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	property var peers: []	remote-session tooltip stays native
+indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	function refresh()	remote-session refresh stays native
+
 # --- media (Milestone 2: the native media island reads Omarchy's media service)
 media	$OMARCHY/shell/shell.qml	F	var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]	bar plugins get the media service proxy
 media	$OMARCHY/shell/services/PluginShellApi.qml	F	function firstPartyServiceFor(id) {	firstPartyServiceFor on the scoped shell

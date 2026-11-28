@@ -19,6 +19,9 @@ Item {
   readonly property bool charging: !!visual && visual.charging === true
   readonly property real level: visual ? Math.max(0, Math.min(1, Number(visual.level) || 0)) : 0
   readonly property real unit: size / 24
+  readonly property real halfStroke: strokeWidth / 2
+  readonly property real cavityWidth: Math.max(0, 16 - strokeWidth) * unit
+  readonly property real cavityHeight: Math.max(0, 10 - strokeWidth) * unit
 
   implicitWidth: size
   implicitHeight: size
@@ -42,33 +45,39 @@ Item {
     anchors.fill: parent
     visible: !root.charging
 
+    // Lucide's body spans (2,7) to (18,17) with 2-unit corner arcs.
+    // The inner edge is half a stroke inward. Crop the contour from the
+    // right so partial charge retains the left corners and a straight edge.
+    Item {
+      id: fillBar
+
+      objectName: "batteryLevelFill"
+      x: parent.width / 2 + (-10 + root.halfStroke) * root.unit
+      y: parent.height / 2 + (-5 + root.halfStroke) * root.unit
+      width: root.cavityWidth * root.level
+      height: root.cavityHeight
+      clip: true
+      visible: width > 0
+
+      Rectangle {
+        width: root.cavityWidth
+        height: root.cavityHeight
+        radius: Math.max(0, 2 - root.halfStroke) * root.unit
+        color: root.color
+
+        Behavior on color {
+          enabled: root.colorDuration > 0
+          ColorAnimation { duration: root.colorDuration }
+        }
+      }
+    }
+
     StrokeIcon {
       anchors.centerIn: parent
       icon: Icons.battery
       size: root.size
       strokeWidth: root.strokeWidth
       color: root.color
-    }
-
-    Rectangle {
-      id: fillBar
-
-      objectName: "batteryLevelFill"
-      readonly property real maxFillWidth: Math.max(2, Math.round(11.6 * root.unit))
-      readonly property real minFillWidth: Math.max(2, Math.round(1.8 * root.unit))
-      x: Math.round(4.0 * root.unit)
-      y: Math.round(9.0 * root.unit)
-      height: Math.max(2, Math.round(6.0 * root.unit))
-      width: root.level > 0
-        ? Math.min(maxFillWidth, Math.max(minFillWidth, Math.round(maxFillWidth * root.level)))
-        : 0
-      radius: Math.max(1, Math.round(1.0 * root.unit))
-      color: root.color
-
-      Behavior on color {
-        enabled: root.colorDuration > 0
-        ColorAnimation { duration: root.colorDuration }
-      }
     }
   }
 }

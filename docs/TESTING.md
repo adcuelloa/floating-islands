@@ -42,6 +42,17 @@ tests/privacy.sh
 
 Type checking uses development-only pinned `devDependencies` (`package.json` / `pnpm-lock.yaml`, `packageManager: "pnpm@12.16.1"`) at the repository root and produces no build artifacts (`noEmit: true`). `tsconfig.qml.json` automatically includes all `plugin/**/*.mjs` modules, while `tsconfig.node.json` currently covers `tests/unit/layout.test.mjs` (other Node unit tests execute the migrated `.mjs` modules directly and will adopt strict type checking incrementally). Installing or running the plugin under `omarchy-shell` never requires Node.js, pnpm, or TypeScript.
 
+## Installed Native Indicator Fixture
+
+Run `ISLANDS_NATIVE_INDICATOR_TEST=1 tests/qml/run.sh` with the desired Omarchy
+tree at `OMARCHY_PATH`. The fixture stages the real indicator widget, its seven
+indicators, and their native button components. It substitutes synthetic
+services and subprocess results. It never executes a native action. It covers
+native reveal, click and tooltip delivery, refresh fan-out, service and widget
+availability, and indicator continuity when the Control Center entry changes.
+For private PNG captures, set `ISLANDS_QML_EVIDENCE_DIR` to an existing private
+directory outside the checkout and use `QT_SCALE_FACTOR=1.25` to render at 125%.
+
 ## Supervised Live Desktop Testing
 
 Offscreen tests use stubs for Hyprland, Pipewire, NetworkManager, BlueZ, UPower, and sysfs backlight files. Changes affecting compositor layout, focus, panels, or hardware adapters should also be verified live:

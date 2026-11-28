@@ -73,7 +73,7 @@ function read(barConfig, key) {
 
 function sanitizeIds(list) {
   var out = []
-  for (var i = 0; i < list.length && out.length < MAX_HOSTED; i++) {
+  for (var i = 0; i < list.length; i++) {
     var id = typeof list[i] === "string" ? list[i] : (isPlainObject(list[i]) ? list[i].id : "")
     if (typeof id === "string" && ID_PATTERN.test(id) && out.indexOf(id) === -1) out.push(id)
   }
@@ -112,6 +112,13 @@ function isCustomLayoutEntry(entry) {
   return isPlainObject(entry) && (entry.type === "command" || entry.type === "qml")
 }
 
+function indicatorItems(settings) {
+  var s = settings || {}
+  var items = Array.isArray(s.items) && s.items.length > 0 ? s.items
+    : (Array.isArray(s.indicators) && s.indicators.length > 0 ? s.indicators : DEFAULT_INDICATOR_IDS)
+  return items.map(entryId).filter(function(id) { return id !== "" })
+}
+
 // The widgets the right-hand island hosts: the stock layout's right section by
 // default, or the ids in `hosted`; then any `extraHosted` ids not already
 // there (the stock World clock or weather from the centre, say), marked
@@ -133,10 +140,10 @@ function hostedEntries(barConfig, settings) {
   var indicatorEntries = findEntries(layout, "omarchy.indicators").filter(function(entry) {
     return !isCustomLayoutEntry(entry)
   })
-  var reserveIndicators = (!explicitHosted || ids.indexOf("omarchy.indicators") !== -1)
-    ? Math.min(indicatorEntries.length, MAX_HOSTED)
-    : 0
-  var optionalCap = MAX_HOSTED - reserveIndicators
+  var includeIndicators = !explicitHosted || ids.indexOf("omarchy.indicators") !== -1
+    || extra.indexOf("omarchy.indicators") !== -1
+  var optionalCap = Math.max(0, MAX_HOSTED - (includeIndicators ? indicatorEntries.length : 0))
+  var optionalCount = 0
 
   var out = []
   var seen = []
@@ -145,7 +152,7 @@ function hostedEntries(barConfig, settings) {
   function addIndicatorInstances(isExtra) {
     if (indicatorsAdded) return
     indicatorsAdded = true
-    for (var k = 0; k < indicatorEntries.length && out.length < MAX_HOSTED; k++) {
+    for (var k = 0; k < indicatorEntries.length; k++) {
       var record = {
         id: "omarchy.indicators",
         settings: entrySettings(indicatorEntries[k])
@@ -156,7 +163,7 @@ function hostedEntries(barConfig, settings) {
     }
   }
 
-  function add(id, isExtra, cap) {
+  function add(id, isExtra) {
     if (seen.indexOf(id) !== -1) return
     seen.push(id)
     if (NATIVE_IDS.indexOf(id) !== -1) return
@@ -164,16 +171,17 @@ function hostedEntries(barConfig, settings) {
       if (indicatorEntries.length > 0) addIndicatorInstances(isExtra)
       return
     }
-    if (out.length >= cap) return
+    if (optionalCount >= optionalCap) return
     var entry = findEntry(layout, id)
     if (!entry || isCustomLayoutEntry(entry)) return
     var record = { id: id, settings: entrySettings(entry) }
     if (isExtra) record.extra = true
     out.push(record)
+    optionalCount++
   }
 
-  for (var i = 0; i < ids.length; i++) add(ids[i], false, optionalCap)
-  for (var j = 0; j < extra.length; j++) add(extra[j], true, optionalCap)
+  for (var i = 0; i < ids.length; i++) add(ids[i], false)
+  for (var j = 0; j < extra.length; j++) add(extra[j], true)
   // Native critical indicators (omarchy.indicators) are configured in
   // centerBegin by default; host them as unnumbered extra entries unless the
   // user explicitly restricted `hosted` or removed them from bar.layout.
@@ -195,14 +203,8 @@ function criticalIndicatorCoverage(barConfig, settings, entries) {
 
   var covered = {}
   for (var i = 0; i < hosted.length; i++) {
-    var s = hosted[i].settings || {}
-    var list = Array.isArray(s.items) && s.items.length > 0
-      ? s.items
-      : (Array.isArray(s.indicators) && s.indicators.length > 0 ? s.indicators : DEFAULT_INDICATOR_IDS)
-    for (var j = 0; j < list.length; j++) {
-      var name = entryId(list[j])
-      if (name) covered[name] = true
-    }
+    var list = indicatorItems(hosted[i].settings)
+    for (var j = 0; j < list.length; j++) covered[list[j]] = true
   }
 
   var coveredCritical = CRITICAL_INDICATOR_IDS.filter(function(id) { return covered[id] === true })
@@ -210,7 +212,8 @@ function criticalIndicatorCoverage(barConfig, settings, entries) {
 
   var status = "covered"
   if (!settings || !settings.hostWidgets) status = "excluded_host_disabled"
-  else if (settings.hosted !== null && settings.hosted.indexOf("omarchy.indicators") === -1) status = "excluded_explicit_hosted"
+  else if (settings.hosted !== null && settings.hosted.indexOf("omarchy.indicators") === -1
+      && (!Array.isArray(settings.extraHosted) || settings.extraHosted.indexOf("omarchy.indicators") === -1)) status = "excluded_explicit_hosted"
   else if (configured.length === 0) status = "excluded_layout"
   else if (hosted.length < configured.length) status = "dropped_capacity"
   else if (missingCritical.length > 0) status = "excluded_subset"

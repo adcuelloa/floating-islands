@@ -180,8 +180,6 @@
   "controlCenter.displays.modeMirror": "Duplicar",
   "controlCenter.displays.modeSingle": "Una pantalla",
   "controlCenter.displays.mirrorSource": "Pantalla origen",
-  "controlCenter.displays.moreOptions": "Más opciones de pantalla",
-  "controlCenter.displays.lessOptions": "Menos opciones",
   "controlCenter.displays.modeNativeHint": "Cambiar entre Extender, Duplicar y Una pantalla abre los ajustes nativos de pantalla.",
   "controlCenter.displays.dockedScaleConflict": "Cambiar la escala de la pantalla integrada con monitor externo entra en conflicto con la sincronización nativa. Usa Toda la configuración de pantalla.",
   "controlCenter.displays.layoutHint": "Arrastra o pulsa Ctrl+Flechas para organizar · Clic derecho o R para rotar.",
