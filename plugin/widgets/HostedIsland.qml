@@ -171,7 +171,8 @@ Island {
     const out = { placement: root.indicatorPlacement, shown: 0, complete: 0, transitioning: 0, offscreen: 0, buttons: [] }
     for (let i = 0; i < slots.count; i++) {
       const value = root.slotAt(i)
-      if (!root.isIndicatorSlot(value) || value.contentWidth <= 0) continue
+      // Drawn warnings only: not the idle hover strip of a native widget.
+      if (!root.isIndicatorSlot(value) || !value.shown) continue
       const geometry = value.geometry(limit)
       out.shown++
       if (geometry.transitioning) out.transitioning++

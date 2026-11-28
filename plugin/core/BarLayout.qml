@@ -59,23 +59,19 @@ Item {
 
   readonly property real leftWidth: launcher.implicitWidth
   readonly property real hostedWidth: hosted.empty ? 0 : hosted.implicitWidth
-  // The media island is reserved at its minimum expanded width in full tier so
-  // optional media metadata can yield gracefully during transient tray
-  // expansion before forcing a bar-wide tier drop.
-  function rightFor(forTier) {
-    var media = bar.settings.showMedia ? mediaIsland.demandFor(forTier === "full" ? "compact" : forTier) : 0
-    return hostedWidth + (media > 0 && hostedWidth > 0 ? m.groupGap : 0) + media
-  }
   readonly property bool titleWanted: bar.settings.showTitle
 
-  // Tier selection reserves the clock's expanded width (maxDemandFor) so
-  // hovering the clock or opening the calendar never flips the tier under the
-  // pointer, while titleMaxWidth uses the active width so the title island
-  // reclaims idle space and yields cleanly when the clock expands.
+  // Tier selection weighs the clock against the islands that never give
+  // way (the launcher and the hosted island) and reserves the clock's
+  // expanded width (maxDemandFor), so hovering the clock or opening the
+  // calendar never flips the tier under the pointer. The title and media
+  // islands are flexible and reserve nothing: each shrinks into, and hides
+  // beyond, the room its own side has left (below), so either can go
+  // before the other and both return as the room does.
   readonly property var demands: ({
-    full: { center: clock.maxDemandFor("full"), leftFixed: leftWidth + m.groupGap, titleMin: titleWanted ? m.titleMin : 0, rightFixed: rightFor("full") },
-    compact: { center: clock.maxDemandFor("compact"), leftFixed: leftWidth + m.groupGap, titleMin: titleWanted ? m.titleMin : 0, rightFixed: rightFor("compact") },
-    minimal: { center: clock.maxDemandFor("minimal"), leftFixed: leftWidth, titleMin: 0, rightFixed: rightFor("minimal") }
+    full: { center: clock.maxDemandFor("full"), leftFixed: leftWidth + m.groupGap, titleMin: 0, rightFixed: hostedWidth },
+    compact: { center: clock.maxDemandFor("compact"), leftFixed: leftWidth + m.groupGap, titleMin: 0, rightFixed: hostedWidth },
+    minimal: { center: clock.maxDemandFor("minimal"), leftFixed: leftWidth, titleMin: 0, rightFixed: hostedWidth }
   })
 
   property string autoTier: "full"

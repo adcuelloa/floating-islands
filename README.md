@@ -33,13 +33,13 @@ Hover to preview or click to pin inline transport controls (`prev`, `play/pause`
 
 ## Features
 
-- **Floating island layout:** Launcher + workspace indicators, elastic active-window title with application icon, centered clock, dynamic media island, and a dedicated hosted status island — with per-output responsive tiers (`full`, `compact`, `minimal`) computed from measured widths rather than fixed pixel breakpoints.
+- **Floating island layout:** Launcher + workspace indicators, elastic active-window title with application icon, centered clock, dynamic media island, and a dedicated hosted status island — laid out per output like a flex row from measured widths rather than fixed pixel breakpoints: the title and media islands shrink and hide on their own, the clock shifts rather than overlap, and (with the Control Center) redundant status shortcuts give way while it offers them.
 - **Native Omarchy integration:**
   - Hosts stock and third-party right-section widgets via Omarchy's public `PluginBarApi` contract (`SUPER+CTRL+1..9` numbered shortcuts, `SUPER+CTRL+ALT+*` named shortcuts, and one-panel-at-a-time handover).
   - Binds to `Commons.Color` and `Commons.Style` (live dark/light theme adaptation, reduced-motion support, and `bar.position: "bottom"` support).
   - Uses the `omarchy-bar` layer-shell namespace, explicit `exclusiveZone`, and an island-only input mask without taking keyboard focus on the bar surface so clicks outside the islands pass through to windows beneath.
 - **Native popouts & i18n:** Native Calendar panel (`SUPER+CTRL+ALT+D`), native Media island (hover preview + click pin), bar-drawn tooltips, and English (`en`), Spanish (`es`), and Japanese (`ja`) catalogs under `plugin/i18n/`.
-- **Experimental Control Center (opt-in, work in progress):** Disabled by default (`bar.islands.controlCenter: false`). Grouped keyboard-accessible dashboard (Night Light, Stay Awake, Do Not Disturb, Pipewire audio output, Wi-Fi/Bluetooth toggles, UPower power profiles, and event-driven built-in display brightness) under active community design in [docs/CONTROL_CENTER_RFC.md](docs/CONTROL_CENTER_RFC.md).
+- **Experimental Control Center (opt-in, work in progress):** Disabled by default (`bar.islands.controlCenter: false`). Grouped keyboard-accessible dashboard (a 5×2 Quick Settings grid with Night Light, Stay Awake, Do Not Disturb, Microphone, Reminder, Screen Recording, Remote Session, Passwordless Sudo, Displays and System Update; Pipewire audio output, Wi-Fi/Bluetooth toggles, UPower power profiles, and event-driven built-in display brightness) under active community design in [docs/CONTROL_CENTER_RFC.md](docs/CONTROL_CENTER_RFC.md).
 
 ## Installation, Trial & Recovery
 

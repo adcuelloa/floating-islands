@@ -19,9 +19,12 @@ import "../../../plugin/widgets"
 // states are synthetic.
 Item {
   id: scene
-  width: 650
+  width: 1700
   height: 300
 
+  // The output's logical width.
+  property real outputWidth: 650
+  readonly property var fixtureBar: bar
   // The width of a hosted utility next to the indicators (CC8.6.2 findings).
   property real utilityWidth: 44
   property int utilityClicks: 0
@@ -45,9 +48,16 @@ Item {
     function firstPartyServiceFor(id) { return id === "omarchy.remote-session" ? remote : null }
   }
 
+  // The English catalog, as the bar reads it.
   QtObject {
     id: strings
-    function t(key) { return key + " %1 %2" }
+    readonly property var catalog: {
+      const xhr = new XMLHttpRequest()
+      xhr.open("GET", Qt.resolvedUrl("../../../plugin/i18n/en.json"), false)
+      xhr.send()
+      return JSON.parse(xhr.responseText)
+    }
+    function t(key) { return catalog[key] !== undefined ? catalog[key] : key }
   }
 
   QtObject {
@@ -200,6 +210,11 @@ Item {
     })
   }
 
+  readonly property var defaultSettings: ({
+    controlCenter: true, showTitle: true, showMedia: true, tier: "auto", hosted: null,
+    showDisplays: false, launcherIcon: "omarchy", titleIcon: "symbol", mediaEqualizer: "static",
+    batteryPercentage: false
+  })
   readonly property var indicatorIds: ["PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder"]
   // Bar.qml's hosted presentation with the Control Center enabled: one
   // native instance per indicator leading the island, the other hosted
@@ -216,7 +231,7 @@ Item {
 
   Rectangle {
     id: output
-    width: 650
+    width: scene.outputWidth
     height: 70
     color: testTheme.background
 
@@ -224,7 +239,25 @@ Item {
       id: layout
       anchors.fill: parent
       bar: bar
-      screen: ({ name: "fixture-650", width: 650, height: 400 })
+      screen: ({ name: "fixture-650", width: scene.outputWidth, height: 400 })
+    }
+  }
+
+  // A second output for the multi-output test, created on demand.
+  Component {
+    id: secondOutput
+    Rectangle {
+      property alias layout: second
+      y: 180
+      width: 1400
+      height: 70
+      color: testTheme.background
+      BarLayout {
+        id: second
+        anchors.fill: parent
+        bar: scene.fixtureBar
+        screen: ({ name: "fixture-1400", width: 1400, height: 400 })
+      }
     }
   }
 
@@ -327,12 +360,14 @@ Item {
       }
       return null
     }
+    // The clock's button: the IslandButton around its time.
     function findClockButton(item) {
-      if ("reachTop" in item && "accessibleName" in item && item.accessibleName.indexOf("clock") === 0) return item
-      for (const child of item.children) {
-        const found = findClockButton(child)
-        if (found) return found
+      function find(node, name) {
+        if (node.objectName === name) return node
+        for (const child of node.children) { const hit = find(child, name); if (hit) return hit }
+        return null
       }
+      for (let p = find(item, "clockTime"); p; p = p.parent) if ("reachTop" in p && "accessibleName" in p) return p
       return null
     }
 
@@ -360,12 +395,20 @@ Item {
       Commons.Util.ran = []
       Quickshell.detached = []
       Hyprland.reset()
-      Hyprland.monitorMap = ({ "fixture-650": { name: "fixture-650", focused: true, activeWorkspace: { id: 1 } } })
+      const window = { title: "Synthetic window · a long document title that truncates", wayland: { appId: "org.example.Editor" } }
+      const workspace = { id: 1, toplevels: { values: [window] } }
+      Hyprland.monitorMap = ({
+        "fixture-650": { name: "fixture-650", focused: true, activeWorkspace: workspace },
+        "fixture-1400": { name: "fixture-1400", focused: false, activeWorkspace: workspace }
+      })
       Hyprland.workspaces = ({ values: [1, 2, 3].map(function(id) {
         return { id: id, monitor: { name: "fixture-650" }, toplevels: { values: [1] } }
       }) })
       remote.active = false
       media.activePlayer = null
+      scene.outputWidth = 650
+      Commons.Style.spacing.scale = 1
+      bar.settings = scene.defaultSettings
       scene.utilityWidth = 44
       scene.utilityClicks = 0
       bar.launcherClicks = 0
@@ -543,7 +586,7 @@ Item {
       scene.utilityWidth = 160
       wait(100)
       const moved = recording.mapToItem(output, recording.width / 2, recording.height / 2)
-      verify(Math.abs(moved.x - at.x) > recording.width, "the button moved away: " + at.x + " -> " + moved.x)
+      verify(Math.abs(moved.x - at.x) > recording.width / 2, "the button moved away from the pointer: " + at.x + " -> " + moved.x)
       mouseRelease(output, at.x, at.y)
       wait(50)
       compare(actions(), [], "an obsolete release ran a native command")
@@ -670,7 +713,7 @@ Item {
       tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
       tryCompare(recordingTile, "action", "stop")
       compare(statusProbes(), 2 * nativeOnly, "the two native probe rounds only")
-      compare(recordingTile.Accessible.name, "controlCenter.screenRecording.stop %1 %2")
+      compare(recordingTile.Accessible.name, "Stop recording")
       verify(recordingTile.lit)
       wait(50)
       save("cc862-cc-02-recording-active-synthetic", ccPreview)
@@ -734,6 +777,207 @@ Item {
       tryCompare(sudoTile, "status", "off")
       remote.active = false
       remoteProxy.peers = []
+    }
+
+    // ------------------------------------------------- responsive matrix
+
+    // Islands on the output, separated, hit areas apart, the warnings drawn
+    // whole; returns the layout description.
+    function assertHealthy(label) {
+      // Rows lay out at polish time; a rendered frame is not awaited, since
+      // a step that changes nothing renders none.
+      waitForItemPolished(output)
+      const d = layout.describe()
+      if (!d.layout.hostedOverflow) {
+        assertSeparated(label)
+        for (const box of islands()) verify(box.x >= -0.5 && box.x + box.width <= scene.outputWidth + 0.5, label + ": " + box.name + " " + JSON.stringify(box) + " on the output")
+      }
+      compare(d.indicators.offscreen, 0, label + ": a warning off the output")
+      if (d.indicators.transitioning === 0) compare(d.indicators.complete, d.indicators.shown, label + ": warnings drawn whole")
+      if (d.layout.clock === "centered") fuzzyCompare(d.islands.clock.x + d.islands.clock.width / 2, scene.outputWidth / 2, 1, label + ": centred")
+      return d
+    }
+
+    function frameName(n, w) { return "cc862-sweep-" + String(n).padStart(2, "0") + "-" + w + "-synthetic" }
+
+    // The output narrows from a wide desktop to 600 px and back with the
+    // title, media and two warnings present: the flexible islands shrink
+    // and hide, the clock shifts, redundant shortcuts give way, and all of
+    // it returns. Every step keeps the islands apart and the warnings whole.
+    function test_widthSweep() {
+      media.activePlayer = playerComponent.createObject(test)
+      activate(true, true, false)
+      for (const id of ["PasswordlessSudo", "ScreenRecording"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      const widths = [1700, 1500, 1300, 1150, 1050, 950, 880, 820, 760, 700, 650, 620, 600, 620, 650, 700, 760, 820, 880, 950, 1050, 1150, 1300, 1500, 1700]
+      const seen = {}
+      const steps = []
+      let n = 0
+      for (const w of widths) {
+        scene.outputWidth = w
+        wait(60)
+        const d = assertHealthy("width " + w)
+        const state = { w: w, tier: d.tier, clock: d.layout.clock, title: d.layout.titleShown, media: d.layout.mediaShown, hidden: d.layout.shortcutsHidden.length }
+        steps.push(state)
+        save(frameName(++n, w))
+        // The first time each stage appears, under a stable name.
+        const stage = !state.title && !state.media ? (state.hidden > 0 ? "compact-status" : (state.clock === "shifted" ? "clock-shifted" : "both-hidden"))
+          : (!state.media || !state.title ? "one-hidden" : (w < 1700 ? "shrinking" : "full"))
+        if (!seen[stage]) { seen[stage] = true; save("cc862-stage-" + stage + "-synthetic") }
+      }
+      console.log("cc862-sweep " + JSON.stringify(steps))
+      for (const stage of ["full", "shrinking", "one-hidden", "both-hidden", "compact-status"]) verify(seen[stage], "the sweep shows the " + stage + " stage: " + JSON.stringify(Object.keys(seen)))
+      verify(steps.some(function(st) { return st.clock === "shifted" }), "the clock shifted somewhere")
+      // Back where it began.
+      compare(JSON.stringify(steps[steps.length - 1]), JSON.stringify(steps[0]), "returns to the full presentation")
+      compare(steps[0].clock, "centered")
+      verify(steps[0].title && steps[0].media)
+      save("cc862-stage-return-synthetic")
+      media.activePlayer = null
+    }
+
+    // At a width where one shortcut has just been hidden, small changes
+    // around the limit do not show and hide it again.
+    function test_thresholdStable() {
+      activate(true, true, false)
+      for (const id of ["PasswordlessSudo", "ScreenRecording"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      let limit = -1
+      for (let w = 800; w >= 560; w -= 2) {
+        scene.outputWidth = w
+        wait(30)
+        if (layout.describe().layout.shortcutsHidden.length > 0) { limit = w; break }
+      }
+      verify(limit > 0, "a width hides a shortcut")
+      const changes = []
+      let last = layout.describe().layout.shortcutsHidden.length
+      for (const dw of [2, -2, 4, -4, 8, 0, 6, -6, 10, 0]) {
+        scene.outputWidth = limit + dw
+        wait(40)
+        assertHealthy("near " + (limit + dw))
+        const now = layout.describe().layout.shortcutsHidden.length
+        if (now !== last) { changes.push(limit + dw + ":" + now); last = now }
+      }
+      compare(changes, [], "shortcuts flipped near the limit")
+      scene.outputWidth = limit + 2 * testTheme.m.statusSlot + testTheme.m.hysteresis + 16
+      tryVerify(function() { return layout.describe().layout.shortcutsHidden.length === 0 }, 1000, "restored with room to spare")
+    }
+
+    // A warning opening and closing on a constrained output with animations
+    // on: every frame keeps the islands apart and reports the warning as
+    // transitioning or whole, never as whole while it is still scaled.
+    function test_constrainedTransitions() {
+      Commons.Style.reduceMotion = false
+      scene.utilityWidth = 80
+      activate(false, true, false)
+      tryCompare(dyn("PasswordlessSudo"), "activeIndicatorIds", ["PasswordlessSudo"])
+      wait(300)
+      activate(true, true, false)
+      let sawTransition = false
+      const until = Date.now() + 320
+      let n = 0
+      while (Date.now() < until) {
+        waitForRendering(output, 40)
+        const d = layout.describe()
+        assertSeparated("opening frame " + n)
+        for (const b of d.indicators.buttons) if (b.transitioning) { sawTransition = true; verify(b.scale < 1 || b.drawn.width < b.natural + 0.5) }
+        if (++n % 2 === 0) save("cc862-open-constrained-" + String(n).padStart(2, "0") + "-synthetic")
+      }
+      verify(sawTransition, "the opening was reported as a transition")
+      tryCompare(layout.describe().indicators, "transitioning", 0)
+      assertHealthy("opened")
+      dyn("ScreenRecording").broadcast("refresh")
+      settle(false, true)
+      const close = Date.now() + 260
+      while (Date.now() < close) { waitForRendering(output, 40); assertSeparated("closing") }
+      Commons.Style.reduceMotion = true
+    }
+
+    // Two outputs share the hosting; each lays out for its own width.
+    function test_twoOutputs() {
+      scene.utilityWidth = 210
+      const wide = createTemporaryObject(secondOutput, scene)
+      tryVerify(function() { return scene.indicatorIds.every(function(id) {
+        return hosting.itemsFor("omarchy.indicators").filter(function(w) { return w.indicatorEntries.length === 1 && w.entryId(w.indicatorEntries[0]) === id }).length === 2
+      }) })
+      activate(true, true, false)
+      for (const w of hosting.itemsFor("omarchy.indicators")) w.refresh()
+      settle(true, true)
+      wait(150)
+      const narrowD = layout.describe()
+      const wideD = wide.layout.describe()
+      compare(narrowD.layout.shortcutsHidden.length, 3, "the narrow output compacts")
+      compare(wideD.layout.shortcutsHidden, [], "the wide one does not")
+      compare(wideD.layout.clock, "centered")
+      compare(wideD.indicators.complete, 2)
+      compare(narrowD.indicators.complete, 2)
+    }
+
+    // Fractional scaling: Omarchy's 1.25 spacing scale (the metrics grow),
+    // on the constrained widths.
+    function test_scaled() {
+      Commons.Style.spacing.scale = 1.25
+      wait(50)
+      activate(true, true, false)
+      for (const id of ["PasswordlessSudo", "ScreenRecording"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      for (const w of [1100, 800, 700, 650]) {
+        scene.outputWidth = w
+        wait(80)
+        const d = assertHealthy("scale 1.25 at " + w)
+        if (w === 650) save("cc862-scale-1.25-650-synthetic")
+        console.log("cc862-scaled " + w + " " + JSON.stringify(d.layout))
+      }
+      Commons.Style.spacing.scale = 1
+    }
+
+    // Without the Control Center no shortcut is hidden (nothing else would
+    // offer it) and the native presentation is kept; the layout still
+    // never overlaps and reports what does not fit.
+    function test_controlCenterDisabled() {
+      const settings = JSON.parse(JSON.stringify(scene.defaultSettings))
+      settings.controlCenter = false
+      bar.settings = settings
+      bar.hostedPresentation = [{ id: "fixture.utility" }, { id: "omarchy.indicators", extra: true, settings: {} },
+        { id: "omarchy.bluetooth" }, { id: "omarchy.network" }, { id: "omarchy.audio" }]
+      bar.replacedHostedIds = []
+      tryVerify(function() { return hosting.itemsFor("omarchy.indicators").length === 1 && hosting.itemsFor("omarchy.indicators")[0].bar !== null })
+      settle(false, false)
+      for (const w of [1300, 650]) {
+        scene.outputWidth = w
+        wait(80)
+        const d = assertHealthy("control center off at " + w)
+        compare(d.layout.shortcutsHidden, [], "no Control Center, no hidden shortcut")
+        compare(d.indicators.placement, "native")
+      }
+      save("cc862-cc-disabled-650-synthetic")
+      bar.replacedHostedIds = ["omarchy.monitor"]
+    }
+
+    // An explicit hosted order whose warnings already fit is kept, even
+    // when a wide utility ahead of them does not fit beside the workspaces.
+    function test_explicitOrderKeptWhenWarningsFit() {
+      const settings = JSON.parse(JSON.stringify(scene.defaultSettings))
+      settings.hosted = ["fixture.utility", "omarchy.indicators", "omarchy.bluetooth"]
+      bar.settings = settings
+      bar.hostedPresentation = [{ id: "fixture.utility" }].concat(scene.indicatorIds.map(function(id) {
+        return { id: "omarchy.indicators", key: "omarchy.indicators#" + id, instance: 0, settings: { items: [id] } }
+      })).concat([{ id: "omarchy.bluetooth" }])
+      tryVerify(function() { return scene.indicatorIds.every(function(id) { return dyn(id) && dyn(id).bar !== null }) })
+      settle(false, false)
+      activate(true, false, false)
+      tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
+      scene.utilityWidth = 560
+      wait(150)
+      const d = layout.describe()
+      compare(d.layout.hostedOverflow, true, "the utility does not fit")
+      compare(d.indicators.placement, "leading", "the configured order is kept: its warning fits")
+      compare([d.indicators.complete, d.indicators.offscreen], [1, 0])
+      const keys = hostedKeys()
+      compare(keys.indexOf("fixture.utility") < keys.indexOf("omarchy.indicators#ScreenRecording"), true, "explicit order")
+      save("cc862-explicit-order-kept-synthetic")
+    }
+
+    function hostedKeys() {
+      const island = layout.hostedIsland
+      return island.describeSlots().map(function(d) { return d ? d.key : "" })
     }
 
     // Native drag semantics are kept: a press dragged off its (unmoved)

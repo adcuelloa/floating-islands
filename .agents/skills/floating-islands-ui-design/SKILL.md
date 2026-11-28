@@ -126,6 +126,28 @@ native shell:
   `Accessible.description`.
 - **i18n parity**: Add any new user-facing string to `plugin/i18n/en.json`,
   `es.json`, and `ja.json` in the same change.
+- **Bar responsiveness (flex row, CC8.6.3)**: Fixed islands (launcher,
+  status island) keep their natural width and never overlap; flexible
+  islands (title, media) shrink into the room on their own side and hide
+  below their useful minimum, each on its own. The clock stays centred while
+  it clears the fixed islands, then shifts whole (`Layout.placeClock`), and
+  hides rather than overlap. Make room by hiding only shortcuts whose
+  function an existing Control Center control already offers, through
+  `replacedIds` (mounted, numbered, native monitoring intact), with
+  hysteresis. Never hide critical warnings, Battery, the tray or arbitrary
+  plugins, and never resolve a collision by z-order, opacity or masks;
+  report what cannot fit (`hostedOverflow`, `minimumWidth`).
+- **Pointer safety under layout change**: A held press must not act after
+  its target moved away from the pointer (cancel by disabling the widget
+  until release; never synthetic events or masks). Diagnostics report mapped,
+  scaled drawn and hit bounds and transition state, not nominal slot widths.
+- **Reactive controls**: A stateful tile shows authoritative native state and
+  the action a click takes now (Record vs Stop, revoke only for sudo). State
+  not read from its authority is unknown (muted ring), never off, and gets no
+  guessed action. Prefer following the native indicators' own state to a new
+  probe. A tile with no native action is informative (static text role, no
+  pointing hand). Warnings (remote access, passwordless sudo) use the urgent
+  tint, not the accent of an option.
 
 ## 6. Screenshot-Based Visual Evaluation
 

@@ -72,3 +72,28 @@ prototype, and why.
   later shortcut shifts.
 - **Rollback never depends on the shell.** It uses `omarchy bar reset` when
   available, and `jq` on `shell.json` otherwise.
+
+- **Responsive layout as a flex row (CC8.6.3).** The launcher and the status
+  island are fixed; the title and media islands are flexible. The clock is
+  centred while it can be and shifted whole when it cannot, compacting
+  through its existing `maximumWidth`; it is hidden rather than drawn over a
+  neighbour. Tiers weigh only the fixed islands, so either flexible island
+  can hide before the other. The only presentation hidden to make room is
+  the set of status shortcuts the Control Center already covers (Displays,
+  Bluetooth, Wi-Fi, stock audio), through the existing `replacedIds`, so the
+  widgets stay mounted and numbered. No generic layout engine or overflow
+  menu; Battery and arbitrary hosted widgets are not hidden, and both are
+  owner decisions (COMPATIBILITY.md, Responsive layout).
+- **Held presses never act after relocation.** The native buttons decide a
+  click from a hover state that only pointer motion updates. A hosted slot
+  whose drawn box moves away from a held pointer disables its widget until
+  the release, which makes Qt cancel the grab. Supported Qt Quick only: a
+  per-press `FrameAnimation`, `Item.enabled` and the delivery agent's grab
+  cancellation. No synthetic event, mask change or deferred layout.
+- **Quick Settings follow native authority.** Screen Recording and
+  Passwordless Sudo read the hosted native indicators' own state, which
+  Omarchy's helpers refresh on every change, instead of probing again;
+  Remote Session reads the native service. An unread state is unknown,
+  never off. The action follows the observed state: Stop while recording,
+  revoke only for sudo. The provisional `ControlCenterIndicators` header
+  strip stays disabled, since the tiles would duplicate it.

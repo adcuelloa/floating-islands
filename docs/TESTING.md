@@ -64,6 +64,34 @@ grouped and split mounts, a second output and Control Center toggles, the option
 restored native hover strip with the Control Center disabled. These states are
 synthetic. They do not replace a live recording, remote session or sudo
 acceptance.
+
+`tst_bar_layout.qml` runs the production layout (`core/BarLayout.qml`, what
+`BarSurface` hosts on each output) with those native indicators and Qt's own
+pointer dispatch. It traps every command: `Commons.Util`, `Quickshell`
+detached runs, every `Process` start and Hyprland dispatches. It covers the
+CC8.6.2 cases on a 650 logical px output:
+
+- **Utility widths of 44, 80, 210 and 625 px.** Clicks reach the clock and
+  each workspace, and no command runs. Islands and hit areas are apart. The
+  warnings are drawn whole. Shortcuts hide where needed. The 625 px case is
+  reported as a limitation.
+- **Held presses.** A press relocated by a neighbour growing or shrinking
+  runs nothing on its release, and its tooltip and fill are cleared. A
+  button that arrives under a held pointer takes no action. A warning
+  retired during a press runs nothing. Drag off and back keeps the native
+  semantics, and an ordinary click still acts.
+- **Width sweep, 1700 to 600 px and back.** The flexible islands shrink and
+  hide one at a time, the clock shifts, a shortcut hides, and everything
+  restores. Stage and per-step frames are saved.
+- **Matrix.** Threshold stability; per-frame checks while a warning opens
+  and closes on a constrained output; two outputs; 1.25 spacing scale; the
+  Control Center disabled; an explicit order kept while its warnings fit.
+- **Bar ↔ Control Center agreement.** Screen Recording (started elsewhere,
+  stopped from the tile and from the bar), Remote Session and Passwordless
+  Sudo, with no probe beyond the native indicators' own.
+
+`tst_quick_settings_grid.qml` renders the dashboard's 5×2 Quick Settings in
+synthetic inactive, active and unknown states at 1.0 and 1.25 scale.
 For private PNG captures, set `ISLANDS_QML_EVIDENCE_DIR` to an existing private
 directory outside the checkout and use `QT_SCALE_FACTOR=1.25` to render at 125%.
 

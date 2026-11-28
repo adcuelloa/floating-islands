@@ -166,18 +166,69 @@ In this MVP the right side holds the hosted widgets, so live tiers will
 differ from the fixture according to what the user hosts. The rule is the
 same.
 
-**Narrow-width clock degradation and physical floor.** When the available
-centred space between the fixed side groups is narrower than the clock's
-natural width (including manually forced `full` or `compact` tiers),
-`ClockIsland` suppresses supplementary weekday and date labels first and then
-elides the time string with right-ellipses, preserving the configured tier and
-selected format and restoring everything automatically as soon as space
-returns. If fixed side groups alone leave less centred width than the clock's
-minimum interactive button size (`buttonMinWidth` plus island padding and
-border, 54 px at default scale), the clock stays constrained at that minimum
-interactive floor rather than restoring its full natural width; preventing
-overlap in that physically over-subscribed configuration requires widening the
-output, hiding optional widgets, or using `auto` tier selection.
+## Responsive layout
+
+Each output lays its islands out like a flex row (`core/BarLayout.qml`,
+`geometry/Layout.mjs`), in logical pixels and the current metrics, with no
+resolution breakpoint. The preferred arrangement is
+`[Workspaces] [Current Window] … [Clock] … [Media] [Status]`.
+
+- **Fixed islands.** The launcher (workspaces) and the hosted status island
+  keep their natural width and never overlap. Nothing is distorted or clipped
+  to fit, and no island covers another's hit target.
+- **Tiers** weigh only the clock against those two, so the title and media
+  islands never force a bar-wide change.
+- **Flexible islands.** Current Window takes the room left between the
+  launcher and the clock, up to its tier cap. It elides, and it hides below
+  `titleMin`. Media takes the room between the clock and the status island.
+  It drops its metadata to the existing compact variant, then hides once its
+  expanded compact form no longer fits. Either can hide before the other, and
+  each returns as its room does. A hidden media island keeps the player and
+  its state; the Control Center's media card keeps the controls.
+- **Clock** (`Layout.placeClock`). It stays centred while it clears both
+  fixed islands by `centerClearance`. Otherwise the whole clock shifts into
+  the room between them, the gaps narrowing smoothly to `groupGap`, so it
+  never jumps. It drops its weekday and date through `maximumWidth` before
+  eliding anything. Its reserve is its widest form (seconds shown), so
+  hovering never moves it. If even the time alone does not fit, the clock
+  is hidden rather than drawn over a neighbour. The calendar then does not
+  open on that output.
+- **Redundant status shortcuts** (`Layout.shortcutLevel`). When the
+  time-only clock does not fit, the shortcuts the Control Center covers are
+  drawn at zero width, one at a time, in this order: an optional Displays
+  button, Bluetooth, Wi-Fi, then the stock audio button. This applies only
+  while the Control Center is enabled. They use the same `replacedIds`
+  mechanism as the hidden Displays button: mounted, numbered, with native
+  monitoring, hotkeys and panels intact. They return one at a time with
+  `hysteresis` to spare. Third-party audio widgets, the tray, Agents, other
+  plugins, critical warnings, the Control Center and Battery are never
+  hidden.
+- **Critical warnings** stay where the configuration puts them while they
+  fit right of the launcher (see *Crowded output* below).
+
+Measured with the native fixture (650 logical px output, Passwordless sudo
+and Screen recording active, `tests/fixtures/native-indicators/tst_bar_layout.qml`):
+
+| Hosted utility | Result |
+| --- | --- |
+| 44 px | Clock shifted, whole; nothing hidden |
+| 80 px | Bluetooth hidden; clock shifted, whole |
+| 210 px | Bluetooth, Wi-Fi and audio hidden; the time-only clock is 3 px short, so it is hidden; workspaces and warnings intact |
+| 625 px | Limitation: the status island is wider than the room right of the launcher (`hostedOverflow`). The warnings stay whole at the anchored edge, but the island covers the workspaces |
+
+With this fixture's font the time alone needs about 92 px. The practical
+minimum output width is reported per output as `layout.minimumWidth`. It is
+the side margins, the launcher, two group gaps, the time-only clock and the
+status island with every redundant shortcut hidden. On the 650 px output
+with two warnings and a 44 px utility it is 622 px. Owner decisions: whether
+Battery may yield before the clock (the Control Center's Battery card is an
+existing route, but the bar glyph carries the low-battery warning), and what
+an over-wide hosted widget should do.
+
+`floating-islands geometry` reports, per output, `layout: { clock
+(centered | shifted | hidden), clockMaxWidth, titleShown, mediaShown,
+mediaFits, shortcutsHidden, hostedOverflow, hostedRoom, minimumWidth }` next
+to the islands' drawn boxes and hit areas.
 
 ## Platform and Control Center Constraints
 
@@ -330,6 +381,49 @@ indicators use (`omarchy.nightlight`, `omarchy.notifications`,
 While the Control Center is enabled, those three stay out of the bar by
 default.
 
+**Quick Settings, 5×2.** The grid is Night Light, Stay Awake, Do Not
+Disturb, Microphone and Reminder, then Screen Recording, Remote Session,
+Passwordless Sudo, Displays and System Update. It uses five even columns
+across the dashboard's width, fewer only where it is too narrow, with the
+same circular tile, size, glyph size, hover and keyboard model.
+
+Every stateful tile shows authoritative native state, and the action a click
+takes follows it (`ControlCenter.tileAction`). A state not read from its
+authority is *unknown*: drawn with a muted ring, never as off, and a click
+only reads it again.
+
+- **Screen Recording.** It reads `--status` when the Control Center opens.
+  Between reads it follows the hosted native Screen recording indicator,
+  which the recorder's `omarchy.indicators refresh` re-probes on every start
+  and stop (`ControlCenter.nativeIndicatorState`), with no probe of its own.
+  - *Idle:* the native record glyph, and a click opens the native start menu.
+  - *Recording:* a filled Stop, the active tile, and the name and tooltip
+    say *Stop recording*. A click runs the native stop.
+  - A click re-reads the status and acts only if it still matches what the
+    tile showed. A stop's exit code is not taken as the state: it is read
+    again.
+- **Remote Session.** Omarchy's remote-session service, with its state and
+  peers, as the native indicator reads them. It is informative (a static
+  text role, no pointing hand), since there is no native disconnect. While a
+  session is active it uses the warning tint, with the peers in its tooltip.
+- **Passwordless Sudo.** It follows the hosted native Passwordless sudo
+  indicator, which the helper refreshes on grant, revoke and expiry, with no
+  probe of its own.
+  - *Granted:* the native glyph and the warning tint; the name says *Disable
+    passwordless sudo*, and a click runs the native indicator's own
+    `--disable`, waiting for the native state.
+  - *Not granted:* informative, naming *Setup › Security*. It never grants.
+  - With no hosted native instance to read, it is unknown.
+  - Limitation: the native widget reports only active indicators, so a
+    failed native probe reads as not granted, here as on the native bar.
+- **Reminder.** A failed read is unknown, not an empty queue. A click then
+  reads again instead of opening the creator.
+
+The bar keeps its own active warnings and native actions. The tiles add
+none of them and replace none. The provisional `ControlCenterIndicators`
+header strip, which would duplicate these tiles, stays disabled
+(`IndicatorsAdapter.active: false`).
+
 **One native instance per indicator.** Each configured indicator entry is
 hosted as one native `omarchy.indicators` instance per indicator, through
 the native `items` setting with a single item
@@ -366,12 +460,17 @@ starts per output, as sudo / recording / reminder:
 | Presentation | Starts | Expected | Default-inventory extra |
 | --- | --- | --- | --- |
 | Grouped, one instance, before (CC8.2.1, CC8.5) | 6 (2/2/2) | 3 | 3 |
-| Grouped, one instance | 4 (1/1/2) | 3 | 1 reminder |
+| Grouped explicit subset, one instance (`items` set) | 4 (1/1/2) | 3 | 1 reminder |
+| Native defaults, one instance (no `items`) | 3 (1/1/1) | 3 | none |
 | Split, four instances, before (CC8.5) | 15 (5/5/5) | 3 | 12 |
 | Split, four instances | 7 (1/1/5) | 3 | 4 reminder |
 
-Each extra is a read-only `omarchy-reminder show --json`. A Control Center
-toggle mounts the other presentation with the same costs. The slots it
+Each extra is a read-only `omarchy-reminder show --json`. Turning the
+Control Center off returns an unconfigured instance to the native defaults,
+which is the inventory it builds first anyway: 3 starts, no extra. Turning it
+on mounts the split presentation: 7 starts. The split presentation's three
+extra reminder reads per output are a recorded owner-decision item, kept for
+independent buttons rather than changing native internals. The slots it
 removes no longer reconfigure on their way out. Before this fix they
 received empty settings for an instant and probed the whole default
 inventory.
@@ -397,23 +496,40 @@ left. Every widget to the right of the indicators keeps its position.
 When a button closes, the remaining buttons to its right stay put. Buttons
 to its left move right into the space it frees, once the 160 ms close ends.
 
-*Crowded output.* The island's leading edge is where the indicators lead.
-When the island is wider than its output allows (`availableWidth`, the
-output less both side margins), that edge leaves the screen. On such an
-output the indicator slots move to the end of the hosted widgets, right
-before the Control Center and next to the anchored edge
-(`Settings.indicatorsLast`). The slots are moved, not recreated, so native
-monitoring continues. The two placements share their drawn width, apart
-from a few pixels of gap. The leading placement returns once a status slot
-of width is to spare. This hysteresis keeps a width near the limit from
-flipping the order. Each output decides for its own width. The tray, media
-and clock yield as they already do. In the trailing placement the
-indicators stay on screen while the indicators, the widgets after them and
-the Control Center and Battery fit on the output. An output narrower than
-that cannot show them all. `floating-islands geometry` reports, per output,
-`indicators: { placement, shown, offscreen }` from the drawn positions.
-That is reachability, which `criticalIndicatorCoverage` (configuration only)
-does not establish. A non-zero `offscreen` is a warning that cannot be seen.
+*Crowded output.* The island is anchored on the right. Its room is the
+output right of the launcher (`availableWidth`). An active warning may sit
+where the configuration puts it while, there, it lies inside that room.
+That is decided from how far the first active warning would begin from the
+anchored edge in the configured order, not from the island's whole width.
+So an explicit order whose warnings fit is kept even when a wide widget
+ahead of them does not fit. Otherwise the indicator slots move to the end of
+the hosted widgets, right before the Control Center and next to the anchored
+edge (`Settings.indicatorsLast`). The slots are moved, not recreated, so
+native monitoring continues. The configured placement returns once a status
+slot of width is to spare. With no warning active nothing is relocated. Each
+output decides for its own width.
+
+`floating-islands geometry` reports, per output, `indicators: { placement,
+shown, complete, transitioning, offscreen, buttons }`. Each button carries
+`{ id, natural, drawn, hit, scale, transitioning, offscreen, pressWithdrawn
+}`. `drawn` is the native button as drawn, mapped and scaled, inside its
+slot's clip, which bounds both painting and input. `hit` is that cut to the
+window. `complete` counts warnings drawn whole, settled and on the output.
+It does not count a warning that is still opening. This is reachability,
+which `criticalIndicatorCoverage` (configuration only) does not establish.
+
+*Held press.* A press stays with the item it began on (Qt's grab). The
+native button's MouseArea decides `clicked` from a hover state that only a
+pointer move updates. A button relocated under a stationary held pointer
+would therefore still run its action on release. While a hosted slot is
+pressed, its drawn box is checked each frame (`FrameAnimation`, only while
+pressed). Once the box has moved and no longer holds the pointer, the press
+is withdrawn: the slot's widget is disabled until the release, so Qt cancels
+the grab (`MouseArea.canceled`, never `clicked`). Its tooltip and pressed
+fill are cleared. The widget that moved under the pointer never had the
+press. The layout is never held back. A pointer dragged off an unmoved
+button and back keeps the native semantics, and a warning retired during a
+press still runs nothing.
 
 **Transitions.** A slot that opens from nothing widens over 200 ms. The
 native button is drawn whole from the first frame, scaled to the room
@@ -431,14 +547,19 @@ the clock's room, so they move with it.
 (`omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless`)
 is the native Omarchy menu entry *Setup → Security → Passwordless Sudo*
 (`setup.security.passwordless-sudo`, unconditional). The Control Center
-deliberately has no grant action. `alwaysShow: true` or disabling the
+deliberately has no grant action. Its Passwordless Sudo tile revokes only,
+and while inactive it is informative and names that route. `alwaysShow: true` or disabling the
 Control Center restores the bar glyph. The active warning and its native
 revoke click are unchanged.
 
-**Iconography.** The Control Center's Screen Recording and Reminder tiles
-draw the native indicator glyphs (U+F0EC2, U+F088C) in the shell font
-(`Icons.screenRecord`, `Icons.reminder`, `StrokeIcon` `glyph`). Lucide has no
-faithful equivalent for either. Night Light (moon), Do Not Disturb
+**Iconography.** The Control Center's Screen Recording, Reminder, Remote
+Session and Passwordless Sudo tiles draw the native indicator glyphs
+(U+F0EC2, U+F088C, U+F08B9, U+F07F5) in the shell font (`Icons.screenRecord`,
+`Icons.reminder`, `Icons.remoteSession`, `Icons.passwordlessSudo`,
+`StrokeIcon` `glyph`). Lucide has no faithful equivalent for any of them.
+While recording, the Screen Recording tile shows the action instead: a
+filled Lucide `square` (Stop). The bar glyph says what is happening; the
+tile says what a click does. Night Light (moon), Do Not Disturb
 (bell-off) and Stay Awake (coffee) keep their Lucide icons, which match the
 native symbols in meaning.
 
