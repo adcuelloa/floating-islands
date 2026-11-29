@@ -383,10 +383,14 @@ Island {
         return Qt.rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top))
       }
 
+      // The whole drawn rectangle: a move or resize on either axis (the
+      // layout, the output's width, the bar's edge) counts.
       function checkPress() {
         if (!press.active || cell.pressWithdrawn) return
         const box = cell.drawnBox()
-        if (Math.abs(box.x - cell.pressBox.x) <= 0.5 && Math.abs(box.width - cell.pressBox.width) <= 0.5) return
+        const was = cell.pressBox
+        if (Math.abs(box.x - was.x) <= 0.5 && Math.abs(box.y - was.y) <= 0.5
+            && Math.abs(box.width - was.width) <= 0.5 && Math.abs(box.height - was.height) <= 0.5) return
         const p = press.point.scenePosition
         if (p.x >= box.x && p.x < box.x + box.width && p.y >= box.y && p.y < box.y + box.height) return
         cell.withdrawPress()

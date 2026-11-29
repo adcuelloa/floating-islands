@@ -436,6 +436,8 @@ Item {
       bar.launcherClicks = 0
       bar.tooltipTarget = null
       bar.tooltip = ""
+      bar.position = "top"
+      output.height = 70
       bar.hostedPresentation = scene.presentation
       tryVerify(function() { return scene.indicatorIds.every(function(id) { return dyn(id) && dyn(id).bar !== null }) })
       settle(false, false)
@@ -850,10 +852,31 @@ Item {
     // next frame. The pressed button has already moved (the neighbour grew
     // and the row laid out, or the output changed width); the press must
     // be cancelled before the release is delivered, with no frame between.
+    // CC8.6.5/CC8.6.7 (reviews CC8.6.4 and CC8.6.6, finding A): the pressed
+    // button's effective geometry changes, and the release arrives before
+    // the next frame. Where the change takes the button away from the
+    // pointer (horizontally, vertically or both, or by retiring it), the
+    // press is cancelled before the release and nothing runs; a change that
+    // keeps the pointer on the button keeps the native click. Each case
+    // then clicks at once where the button now is.
     function test_releaseBeforeFrame_data() {
-      return [{ tag: "neighbour" }, { tag: "output" }]
+      return [
+        { tag: "neighbour", start: "top", cancels: true },
+        { tag: "output", start: "top", cancels: true },
+        { tag: "top-to-bottom", start: "top", cancels: true },
+        { tag: "bottom-to-top", start: "bottom", cancels: true },
+        { tag: "output-and-edge", start: "top", cancels: true },
+        // The native widget hides its own button (its private child): no
+        // observed slot geometry changes, so nothing is withdrawn; the
+        // native button no longer takes the release, and nothing runs.
+        { tag: "retired", start: "top", cancels: true, nativeOwned: true },
+        { tag: "shift-kept-under-pointer", start: "bottom", cancels: false }
+      ]
     }
     function test_releaseBeforeFrame(data) {
+      output.height = 140
+      bar.position = data.start
+      wait(50)
       activate(true, false, false)
       tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
       wait(50)
@@ -867,25 +890,46 @@ Item {
       if (data.tag === "neighbour") {
         scene.utilityWidth = 160
         for (let p = cell.parent; p; p = p.parent) if (typeof p.forceLayout === "function") p.forceLayout()
-      } else {
+      } else if (data.tag === "output") {
         scene.outputWidth = 750
+      } else if (data.tag === "top-to-bottom") {
+        bar.position = "bottom"
+      } else if (data.tag === "bottom-to-top") {
+        bar.position = "top"
+      } else if (data.tag === "output-and-edge") {
+        scene.outputWidth = 750
+        bar.position = "bottom"
+      } else if (data.tag === "retired") {
+        widget.refresh()
+        respond("omarchy-capture-screenrecording", "--status", 1)
+      } else {
+        output.height = 144
       }
-      const moved = recording.mapToItem(output, recording.width / 2, recording.height / 2)
-      console.log("cc865-release-before-frame " + data.tag + " " + JSON.stringify({ pressedAt: at.x, movedTo: moved.x, withdrawn: cell.pressWithdrawn, enabled: widget.enabled }))
-      const withdrawnBeforeRelease = cell.pressWithdrawn
-      const tooltipBeforeRelease = bar.tooltip
+      const box = rectOf(recording)
+      const moved = { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width, height: box.height }
+      const before = { withdrawn: cell.pressWithdrawn, enabled: widget.enabled, tooltip: bar.tooltip }
+      console.log("cc867-release-before-frame " + data.tag + " " + JSON.stringify({ pressedAt: [at.x, at.y], now: moved, before: before }))
       mouseRelease(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
-      compare(actions(), [], "a release before the next frame stopped the recording")
-      verify(Math.abs(moved.x - at.x) > recording.width / 2, "Recording moved before the release: " + at.x + " -> " + moved.x)
-      compare(withdrawnBeforeRelease, true, "cancelled as the button moved, before any frame")
-      compare(tooltipBeforeRelease, "", "its tooltip was gone before the release")
-      compare(scene.utilityClicks, 0, "the press passed to the widget now under the pointer")
+      if (data.cancels) {
+        compare(actions(), [], data.tag + ": a release before the next frame ran the obsolete native command")
+        if (!data.nativeOwned) {
+          compare(before.withdrawn, true, data.tag + ": cancelled as the button moved, before any frame")
+          compare(before.tooltip, "", data.tag + ": its tooltip was gone before the release")
+        }
+      } else {
+        verify(at.x >= box.x && at.x < box.x + box.width && at.y >= box.y && at.y < box.y + box.height, "still under the pointer: " + JSON.stringify(box))
+        compare(before.withdrawn, false, data.tag + ": a change that keeps the pointer on the button keeps the press")
+        tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"], 1000, data.tag + ": the native click")
+        return
+      }
+      compare(scene.utilityClicks, 0, data.tag + ": the press passed to the widget now under the pointer")
       // Released: the widget takes presses again, at once.
       compare(cell.pressWithdrawn, false)
       compare(widget.enabled, true)
+      if (data.tag === "retired") return
       const now = recording.mapToItem(output, recording.width / 2, recording.height / 2)
       mouseClick(output, now.x, now.y, Qt.LeftButton, Qt.NoModifier, 0)
-      tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"], 1000, "a click right after the cancellation acts")
+      tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"], 1000, data.tag + ": a click right after the cancellation acts")
     }
 
     // Several geometry changes during one held press, the release before
@@ -906,6 +950,8 @@ Item {
       scene.utilityWidth = 44
       for (let p = cell.parent; p; p = p.parent) if (typeof p.forceLayout === "function") p.forceLayout()
       scene.outputWidth = 650
+      bar.position = "bottom"
+      bar.position = "top"
       const atEnd = { withdrawn: cell.pressWithdrawn, enabled: widget.enabled }
       mouseRelease(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
       compare(actions(), [], "a release after several changes ran a native command")
