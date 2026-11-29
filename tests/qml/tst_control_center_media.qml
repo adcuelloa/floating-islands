@@ -6,10 +6,10 @@ import "../../plugin/theme"
 import "../../plugin/theme/Palette.js" as Palette
 import "../../plugin/widgets"
 
-// ControlCenterMedia, ControlCenterIndicators, and shared-service parity with
-// MediaIsland: idle/unavailable states, playing/paused transitions, artwork
-// placeholder & backdrop, read-only progress & timestamps, supported action
-// routing, active-only indicators strip, long metadata, narrow width,
+// ControlCenterMedia and shared-service parity with MediaIsland:
+// idle/unavailable states, playing/paused transitions, artwork placeholder &
+// backdrop, read-only progress & timestamps, supported action routing, long
+// metadata, narrow width,
 // keyboard activation, contrast, and reduced motion.
 Item {
   id: scene
@@ -74,19 +74,6 @@ Item {
     function playerKey(player) { return player ? "mpris:shared" : "" }
   }
 
-  QtObject {
-    id: indicatorsProvider
-    property bool micInUse: false
-    property bool recording: false
-    property bool remoteActive: false
-    property bool sudoGranted: false
-    property var remotePeers: []
-    property var actions: []
-    function toggleMicMute() { actions = actions.concat(["mic"]); micInUse = false }
-    function stopRecording() { actions = actions.concat(["recording"]); recording = false }
-    function disableSudo() { actions = actions.concat(["sudo"]); sudoGranted = false }
-  }
-
   MediaIsland {
     id: barMedia
     theme: theme
@@ -116,16 +103,6 @@ Item {
     panelOpen: false
   }
 
-  ControlCenterIndicators {
-    id: indicators
-    x: 200
-    y: 420
-    theme: theme
-    strings: strings
-    provider: indicatorsProvider
-    keyboardShown: true
-  }
-
   TestCase {
     name: "ControlCenterMedia"
     when: windowShown
@@ -149,12 +126,6 @@ Item {
       card.panelOpen = true
       card.keyboardShown = true
       Style.reduceMotion = false
-      indicatorsProvider.micInUse = false
-      indicatorsProvider.recording = false
-      indicatorsProvider.remoteActive = false
-      indicatorsProvider.sudoGranted = false
-      indicatorsProvider.remotePeers = []
-      indicatorsProvider.actions = []
     }
 
     function cleanup() {
@@ -263,50 +234,6 @@ Item {
       verify(playPause.active)
       keyClick(Qt.Key_Space)
       compare(service.actions, ["playPause:mpris:shared:false"])
-    }
-
-    function test_indicatorsActiveOnlyAndActions() {
-      compare(indicators.visible, false)
-      compare(indicators.implicitWidth, 0)
-      compare(indicators.controls().length, 0)
-
-      indicatorsProvider.micInUse = true
-      indicatorsProvider.recording = true
-      indicatorsProvider.remoteActive = true
-      indicatorsProvider.remotePeers = ["10.0.0.2"]
-      indicatorsProvider.sudoGranted = true
-      tryVerify(function() {
-        var c = findNamed(indicators, "indicatorChip_mic")
-        return c && c.visible && c.width > 0 && c.height > 0
-      })
-      wait(50)
-      compare(indicators.visible, true)
-      compare(indicators.activeCount, 4)
-      compare(indicators.controls().length, 4)
-
-      var micChip = findNamed(indicators, "indicatorChip_mic")
-      var remoteChip = findNamed(indicators, "indicatorChip_remote")
-      compare(remoteChip.accessibleName, "Remote session: 10.0.0.2")
-
-      mouseClick(micChip)
-      compare(indicatorsProvider.actions, ["mic"])
-      tryVerify(function() {
-        var oldMic = findNamed(indicators, "indicatorChip_mic")
-        var rec = findNamed(indicators, "indicatorChip_recording")
-        return (!oldMic || !oldMic.visible) && !!rec && rec.visible && rec.width > 0
-      })
-      wait(50)
-      mouseClick(findNamed(indicators, "indicatorChip_recording"))
-      compare(indicatorsProvider.actions, ["mic", "recording"])
-      tryVerify(function() {
-        var oldRec = findNamed(indicators, "indicatorChip_recording")
-        var sudo = findNamed(indicators, "indicatorChip_sudo")
-        return (!oldRec || !oldRec.visible) && !!sudo && sudo.visible && sudo.width > 0
-      })
-      wait(50)
-      mouseClick(findNamed(indicators, "indicatorChip_sudo"))
-      compare(indicatorsProvider.actions, ["mic", "recording", "sudo"])
-      compare(indicators.activeCount, 1)
     }
 
     function test_contrastAndReducedMotion() {

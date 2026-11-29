@@ -129,7 +129,6 @@ Item {
     property var connectivity: ({ wifi: null, bluetooth: null })
     property var displaysAdapter: null
     property var powerProfile: power
-    property var indicators: null
     property bool barHidden: false
     property int launcherClicks: 0
     property int formatCycles: 0
@@ -551,6 +550,31 @@ Item {
       }
     }
 
+    // CC8.6.3.1: what the 210 px case lacks. The reserved minimum is what
+    // the time-only clock draws (never less), and the room is what the fixed
+    // islands leave between group gaps.
+    function test_clockDeficitMeasured() {
+      activate(true, true, false)
+      for (const id of ["PasswordlessSudo", "ScreenRecording"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      scene.utilityWidth = 44
+      wait(100)
+      const clockButton = findClockButton(layout)
+      let island = clockButton
+      while (island && !("timeFormat" in island)) island = island.parent
+      verify(!island.secondsShown, "time only")
+      const drawnTimeOnly = island.width
+      verify(layout.clockMinimum >= drawnTimeOnly, "the reservation never comes out short")
+      scene.utilityWidth = 210
+      wait(150)
+      const room = layout.rightStart - layout.leftEnd - 2 * testTheme.m.groupGap
+      console.log("cc8631-clock " + JSON.stringify({ room: room, reserved: layout.clockMinimum, drawn: drawnTimeOnly,
+        groupGap: testTheme.m.groupGap, hitSide: testTheme.m.hitSide, deficit: layout.clockMinimum - room,
+        deficitDrawn: drawnTimeOnly - room,
+        battery: layout.hostedIsland.trailingItem.width + testTheme.m.itemGap,
+        utility: scene.utilityWidth + testTheme.m.itemGap }))
+      compare(layout.describe().layout.clock, "hidden")
+    }
+
     // The 625 px utility: wider than the output allows beside the
     // workspaces even with every redundant shortcut hidden. A physical
     // limitation, reported as such; the warnings stay next to the anchored
@@ -748,8 +772,16 @@ Item {
       tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"])
       dyn("ScreenRecording").broadcast("refresh")
       settle(false, false)
-      tryCompare(recordingTile, "action", "start")
       tryCompare(dyn("ScreenRecording"), "implicitWidth", 0)
+      // The native change from active is a stop or a failed read: unknown,
+      // and a click only reads.
+      tryCompare(recordingTile, "action", "refresh")
+      ProcessTrap.clear()
+      mouseClick(recordingTile)
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]])
+      answerQuick(1)
+      compare(ProcessTrap.commands.length, 1, "no action from an unknown tile")
+      tryCompare(recordingTile, "action", "start")
     }
 
     // Remote session and passwordless sudo: the tiles and the bar warnings

@@ -256,10 +256,39 @@ Item {
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({ ScreenRecording: true }) })
       wait(0)
       compare(tile.action, "stop")
+      // From active: a stop or a failed native read; the native contract
+      // does not tell them apart, so the tile does not claim "not recording".
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
       wait(0)
-      compare(tile.action, "start")
+      compare(tile.status, "unknown")
+      compare(tile.action, "refresh")
       compare(ProcessTrap.commands, [], "no probe of its own")
+      // An explicit read establishes it; a later native change from active
+      // after that read does not unsettle it.
+      tile.activate()
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]], "only a read")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(tile.action, "start")
+    }
+
+    // The native Screen recording indicator excluded or not hosted: the
+    // tile reads when the Control Center opens and verifies at the click;
+    // nothing reads it in between.
+    function test_notHostedReadsOnOpenAndAtActionOnly() {
+      adapter.nativeIndicators = ({ hosted: ({ PasswordlessSudo: true }), active: ({}) })
+      compare(tile.status, "unknown")
+      read(1)
+      compare(tile.action, "start")
+      wait(1500)
+      compare(commands("omarchy-capture-screenrecording").length, 0, "no recurring probe")
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"], ["omarchy-menu", "toggle", "trigger.capture.screenrecord"]])
+      ProcessTrap.lastOf("omarchy-menu").testExit(0)
+      wait(1500)
+      compare(commands("omarchy-capture-screenrecording").length, 1, "no recurring probe after the action")
     }
 
     // The inherited Reminder limitation: a failed read is not an empty queue.

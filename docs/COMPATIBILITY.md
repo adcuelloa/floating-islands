@@ -202,7 +202,12 @@ resolution breakpoint. The preferred arrangement is
   monitoring, hotkeys and panels intact. They return one at a time with
   `hysteresis` to spare. Third-party audio widgets, the tray, Agents, other
   plugins, critical warnings, the Control Center and Battery are never
-  hidden.
+  hidden. Parity is partial for audio: while its shortcut is hidden, the
+  Control Center keeps volume, mute, outputs and the audio panel, but the
+  bar's wheel-to-change-volume and its permanent at-a-glance icon are
+  unavailable. This is accepted only as temporary responsive degradation
+  (owner approval pending). The shortcut is never removed, and it returns
+  when there is room.
 - **Critical warnings** stay where the configuration puts them while they
   fit right of the launcher (see *Crowded output* below).
 
@@ -213,17 +218,42 @@ and Screen recording active, `tests/fixtures/native-indicators/tst_bar_layout.qm
 | --- | --- |
 | 44 px | Clock shifted, whole; nothing hidden |
 | 80 px | Bluetooth hidden; clock shifted, whole |
-| 210 px | Bluetooth, Wi-Fi and audio hidden; the time-only clock is 3 px short, so it is hidden; workspaces and warnings intact |
-| 625 px | Limitation: the status island is wider than the room right of the launcher (`hostedOverflow`). The warnings stay whole at the anchored edge, but the island covers the workspaces |
+| 210 px | Bluetooth, Wi-Fi and audio hidden; the clock is hidden (below); workspaces and warnings intact |
+| 625 px | **Unresolved** (below): the status island is wider than the room right of the launcher (`hostedOverflow`). The warnings stay whole at the anchored edge, but the island covers the workspace targets |
 
-With this fixture's font the time alone needs about 92 px. The practical
-minimum output width is reported per output as `layout.minimumWidth`. It is
-the side margins, the launcher, two group gaps, the time-only clock and the
-status island with every redundant shortcut hidden. On the 650 px output
-with two warnings and a 44 px utility it is 622 px. Owner decisions: whether
-Battery may yield before the clock (the Control Center's Battery card is an
-existing route, but the bar glyph carries the low-battery warning), and what
-an over-wide hosted widget should do.
+*The 210 px clock deficit is 42 px.* The time-only clock draws 92 px with
+this fixture's font, and the reservation is 93 px (1 px against text-metric
+rounding). The launcher and the status island leave 51 px between group
+gaps (`test_clockDeficitMeasured`). An earlier estimate of 3 px was wrong:
+it used the 54 px elided clock. Existing spacing cannot recover 42 px: all
+of the clock's gaps together are 16 px, and gaps below `groupGap` would
+merge the islands' 3 px side hit margins. Hiding Battery would free 32 px,
+still 10 px short, so Battery keeps its place (and its low-charge warning)
+before the clock. Only the 210 px utility itself accounts for the
+shortfall.
+
+*Over-wide hosted widgets (owner decision).* When a non-critical hosted
+widget is wider than the output allows beside the workspaces, every
+remaining step would hide or reshape that widget. That is a new
+degradation policy, so it is not done without approval. The options:
+
+| Option | What happens | Consequence |
+| --- | --- | --- |
+| A. Keep reporting (current) | `hostedOverflow`, `minimumWidth` | Workspace targets stay covered: not safe, only diagnosed |
+| B. Hide it only if it has another route | Drawn at zero width as `replacedIds` (mounted, numbered, monitoring kept) while its panel stays reachable (the Control Center's *All panels* links, its hotkey) | Covers panel widgets; a widget with no panel (or a third-party one with no route) still overflows (A) |
+| C. Hide any over-wide non-critical widget | As B, for any widget that alone does not fit beside the workspaces, the warnings, the Control Center and Battery | Always safe geometry; that widget's own presentation is unavailable until the room returns (reported in `geometry`) |
+
+Critical warnings, the Control Center, Battery and workspace navigation are
+never hidden by any option, and no option clips or scales a native widget.
+With the 625 px utility hidden, the fixture's status island would be about
+236 px with every shortcut back, and the time-only clock would fit with
+about 74 px to spare.
+
+The practical minimum output width is reported per output as
+`layout.minimumWidth`. It is the side margins, the launcher, two group gaps,
+the time-only clock and the status island with every redundant shortcut
+hidden. On the 650 px output with two warnings and a 44 px utility it is
+622 px.
 
 `floating-islands geometry` reports, per output, `layout: { clock
 (centered | shifted | hidden), clockMaxWidth, titleShown, mediaShown,
@@ -392,10 +422,23 @@ takes follows it (`ControlCenter.tileAction`). A state not read from its
 authority is *unknown*: drawn with a muted ring, never as off, and a click
 only reads it again.
 
-- **Screen Recording.** It reads `--status` when the Control Center opens.
-  Between reads it follows the hosted native Screen recording indicator,
-  which the recorder's `omarchy.indicators refresh` re-probes on every start
-  and stop (`ControlCenter.nativeIndicatorState`), with no probe of its own.
+- **Screen Recording.** There are three kinds of reading:
+  - *Explicit reads:* `--status` when the Control Center opens, at the click
+    (action-time verification), and once after its own stop.
+  - *Passive consumption:* between reads it follows the hosted native Screen
+    recording indicator, which the recorder's `omarchy.indicators refresh`
+    re-probes on every start and stop (`ControlCenter.nativeIndicatorState`).
+    This costs no probe. The native indicator sets `recording = exitCode ===
+    0`, so a change to active confirms a recording. A change from active is
+    a stop or a failed read, which its contract does not tell apart; the
+    tile then shows unknown until a read, unless its own explicit read
+    already established that nothing is recording.
+  - *Recurring monitoring:* none. No timer reads the recorder.
+
+  With the native indicator excluded (an explicit `items` list or `hosted`)
+  or not hosted, only the explicit reads remain. The tile is correct when
+  the Control Center opens and at every click, but does not follow a change
+  while it is open.
   - *Idle:* the native record glyph, and a click opens the native start menu.
   - *Recording:* a filled Stop, the active tile, and the name and tooltip
     say *Stop recording*. A click runs the native stop.
@@ -406,23 +449,39 @@ only reads it again.
   peers, as the native indicator reads them. It is informative (a static
   text role, no pointing hand), since there is no native disconnect. While a
   session is active it uses the warning tint, with the peers in its tooltip.
+  The service proxy has no loaded flag, and an unloaded one reads inactive.
+  So the tile says *No active session reported*, never that none is
+  running. With no service, it is unavailable.
 - **Passwordless Sudo.** It follows the hosted native Passwordless sudo
   indicator, which the helper refreshes on grant, revoke and expiry, with no
   probe of its own.
   - *Granted:* the native glyph and the warning tint; the name says *Disable
     passwordless sudo*, and a click runs the native indicator's own
     `--disable`, waiting for the native state.
-  - *Not granted:* informative, naming *Setup › Security*. It never grants.
+  - *Not reported active:* informative, naming *Setup › Security*. It never
+    grants.
   - With no hosted native instance to read, it is unknown.
-  - Limitation: the native widget reports only active indicators, so a
-    failed native probe reads as not granted, here as on the native bar.
+  - Upstream limitation: the native indicator sets `granted = exitCode === 0`
+    and its widget reports only active indicators, so a failed read and "not
+    granted" look the same. The tile therefore never claims sudo is off: it
+    says *Not reported active*. Telling them apart would need a probe of its
+    own (each `--active` run is a hardened script and sudo call that can
+    log; Omarchy avoids extra probes) or a native status contract.
+  - *Proposed (owner approval):* the inactive tile could open the native
+    flow with `omarchy menu summon setup.security`. That is Omarchy's
+    documented menu route: it opens the Omarchy menu at *Setup › Security*,
+    where *Passwordless Sudo* runs `omarchy-sudo-passwordless` in Omarchy's
+    floating terminal, with its own confirmation and password. The Control
+    Center would close first (the menu is its own focused surface). Nothing
+    is granted by the tile. Not enabled.
 - **Reminder.** A failed read is unknown, not an empty queue. A click then
   reads again instead of opening the creator.
 
 The bar keeps its own active warnings and native actions. The tiles add
 none of them and replace none. The provisional `ControlCenterIndicators`
-header strip, which would duplicate these tiles, stays disabled
-(`IndicatorsAdapter.active: false`).
+header strip and its `IndicatorsAdapter` were removed (CC8.6.3.1). They
+were constructed disabled, no setting could enable them, and the tiles
+cover what they would have shown.
 
 **One native instance per indicator.** Each configured indicator entry is
 hosted as one native `omarchy.indicators` instance per indicator, through

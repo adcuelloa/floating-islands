@@ -281,7 +281,6 @@ Item {
       powerProfile: root.bar.powerProfile
       brightness: root.brightness
       mediaService: root.bar.mediaService
-      indicators: root.bar.indicators
       summon: root.bar.summonPanel
       reach: root.reach
       panelAnchor: hosted

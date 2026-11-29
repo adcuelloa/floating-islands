@@ -84,11 +84,6 @@
   "controlCenter.media.idle": "再生中のメディアなし",
   "controlCenter.media.paused": "一時停止中",
   "controlCenter.media.playing": "再生中",
-  "controlCenter.indicator.mic": "マイク使用中（クリックでミュート）",
-  "controlCenter.indicator.recording": "画面録画中（クリックで停止）",
-  "controlCenter.indicator.remote": "リモートセッション中",
-  "controlCenter.indicator.remotePeers": "リモートセッション: %1",
-  "controlCenter.indicator.sudo": "パスワードなし sudo 有効（クリックで無効化）",
   "controlCenter.power": "電源",
   "controlCenter.batteryAndPower": "バッテリーと電源",
   "controlCenter.powerSource": "電源",
@@ -192,8 +187,8 @@
   "controlCenter.screenRecording.stop": "録画を停止",
   "controlCenter.passwordlessSudo.revoke": "パスワードなし sudo を無効化",
   "controlCenter.passwordlessSudo.active": "有効",
-  "controlCenter.passwordlessSudo.inactive": "オフ · セットアップ › セキュリティ",
-  "controlCenter.remoteSession.none": "アクティブなセッションなし",
+  "controlCenter.passwordlessSudo.inactive": "有効の報告なし · セットアップ › セキュリティ",
+  "controlCenter.remoteSession.none": "アクティブなセッションの報告なし",
   "controlCenter.remoteSession.active": "セッション中",
   "controlCenter.remoteSession.peers": "%1 からのセッション"
 }

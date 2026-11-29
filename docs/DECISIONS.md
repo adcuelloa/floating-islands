@@ -95,5 +95,7 @@ prototype, and why.
   Omarchy's helpers refresh on every change, instead of probing again;
   Remote Session reads the native service. An unread state is unknown,
   never off. The action follows the observed state: Stop while recording,
-  revoke only for sudo. The provisional `ControlCenterIndicators` header
-  strip stays disabled, since the tiles would duplicate it.
+  revoke only for sudo. A state the native contract cannot establish
+  (sudo or a remote session not reported active, a native recording change
+  from active) is never shown as off. The unused `ControlCenterIndicators`
+  header strip and its adapter were removed, since the tiles cover it.

@@ -148,6 +148,9 @@ native shell:
   probe. A tile with no native action is informative (static text role, no
   pointing hand). Warnings (remote access, passwordless sudo) use the urgent
   tint, not the accent of an option.
+  Where the native contract cannot confirm inactivity (a status that folds
+  failures into "inactive", a proxy without a loaded flag), word the idle
+  state as *not reported active*, never as off.
 
 ## 6. Screenshot-Based Visual Evaluation
 

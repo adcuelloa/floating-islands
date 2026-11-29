@@ -31,7 +31,6 @@ KeyboardPanel {
   property var powerProfile: null
   property var brightness: null
   property var mediaService: null
-  property var indicators: null
   // Opens a hosted widget's full panel (the bar's routing); the hand-over
   // closes this one.
   property var summon: null
@@ -90,7 +89,6 @@ KeyboardPanel {
       powerProfile: panel.powerProfile
       brightness: panel.brightness
       mediaService: panel.mediaService
-      indicators: panel.indicators
       screenWidth: panel.screenW
       panelOpen: panel.open
       width: parent ? parent.width : implicitWidth

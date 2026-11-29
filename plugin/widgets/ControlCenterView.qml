@@ -41,8 +41,6 @@ FocusScope {
   property var brightness: null
   // Omarchy's media service proxy (firstPartyServiceFor("omarchy.media")), or null.
   property var mediaService: null
-  // adapters/IndicatorsAdapter.qml (or stub), or null.
-  property var indicators: null
   property real screenWidth: 0
   property bool panelOpen: true
   property int confirmTimeout: 3000
@@ -199,9 +197,7 @@ FocusScope {
                      audioControls.filter(function(c) { return c.objectName === "moreAudio" }),
                      brightnessControl.controls()]
     var mediaRow = compactMediaCard.visible ? compactMediaCard.controls() : (mediaCard.visible ? mediaCard.controls() : [])
-    var indicatorRow = indicatorsStrip.visible ? indicatorsStrip.controls() : []
     return [
-      indicatorRow.length ? [indicatorRow] : [],
       radios.filter(function(r) { return r.length > 0 }),
       batteryRow.length ? [batteryRow] : [],
       system,
@@ -354,7 +350,7 @@ FocusScope {
     flick.contentY = 0
     // Re-read what the services cannot say (rfkill) or a notification
     // might have missed (brightness), once per open.
-    for (var provider of [root.wifi, root.bluetooth, root.powerProfile, root.brightness, root.indicators, root.displays])
+    for (var provider of [root.wifi, root.bluetooth, root.powerProfile, root.brightness, root.displays])
       if (provider && typeof provider.refresh === "function") provider.refresh()
     if (root.services && typeof root.services._refresh === "function") root.services._refresh()
     root.first()
@@ -445,7 +441,6 @@ FocusScope {
       var h = 0
       if (backButton.visible) h = Math.max(h, backButton.implicitHeight)
       if (title.visible) h = Math.max(h, title.implicitHeight)
-      if (indicatorsStrip.visible) h = Math.max(h, indicatorsStrip.implicitHeight)
       return h
     }
 
@@ -487,8 +482,7 @@ FocusScope {
       visible: root.page !== "main"
       anchors.left: backButton.visible ? backButton.right : parent.left
       anchors.leftMargin: backButton.visible ? Math.round(8 * root.s) : Math.round(2 * root.s)
-      anchors.right: indicatorsStrip.visible ? indicatorsStrip.left : parent.right
-      anchors.rightMargin: indicatorsStrip.visible ? Math.round(8 * root.s) : 0
+      anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       elide: Text.ElideRight
@@ -506,19 +500,6 @@ FocusScope {
       font.pixelSize: Math.round(16 * root.theme.fontScale)
       font.weight: Font.DemiBold
       Accessible.role: Accessible.Heading
-    }
-
-    ControlCenterIndicators {
-      id: indicatorsStrip
-
-      objectName: "indicatorsStrip"
-      visible: root.page === "main" && activeCount > 0
-      anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      theme: root.theme
-      strings: root.strings
-      provider: root.indicators
-      keyboardShown: root.keyboardShown
     }
   }
 

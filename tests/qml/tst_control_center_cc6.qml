@@ -135,19 +135,6 @@ Item {
   }
 
   QtObject {
-    id: fakeIndicators
-    property int activeCount: 2
-    property bool screenRecording: true
-    property bool micActive: true
-    property bool passwordlessSudo: false
-    property bool remoteSession: false
-    property var activeItems: [
-      { key: "screenRecording", label: "Screen Recording · Active", urgent: false },
-      { key: "microphone", label: "Microphone · In use", urgent: false }
-    ]
-  }
-
-  QtObject {
     id: fakeServices
     property var nightlight: QtObject { property bool available: true; property bool enabled: false; function setNightlight(v) { enabled = v } }
     property var stayAwake: QtObject { property bool available: true; property bool stayAwake: false; function setIdleEnabled(v) { stayAwake = !v } }
@@ -172,7 +159,6 @@ Item {
     powerProfile: fakePower
     powerPanelId: "omarchy.power"
     mediaService: fakeMedia
-    indicators: fakeIndicators
   }
 
   TestCase {
@@ -228,7 +214,7 @@ Item {
       compare(tip.visible, false)
 
       var groups = view.pageGroups()
-      var systemGroup = groups[3]
+      var systemGroup = groups[2]
       var firstTile = systemGroup[0][0]
       var fourthTile = systemGroup[0][3]
 
@@ -319,8 +305,6 @@ Item {
       // CC6.2 default: modularExpandedMedia, no visible dashboard heading,
       // no battery pill or reserved header space, side-by-side Connectivity,
       // frameless Quick Settings, expanded artwork media.
-      fakeIndicators.activeCount = 0
-      wait(20)
       compare(find(view, "pageTitle").visible, false)
       compare(find(view, "groupBattery").visible, false)
       compare(find(view, "groupMediaCompact").visible, false)
@@ -364,7 +348,6 @@ Item {
       compare(find(view, "groupMediaCompact").visible, false)
       compare(find(view, "groupMedia").visible, true)
       compare(find(view, "groupSystem").frameless, false)
-      fakeIndicators.activeCount = 2
     }
 
     function test_mediaPausedAndCompactSizing() {

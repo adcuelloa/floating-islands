@@ -84,11 +84,6 @@
   "controlCenter.media.idle": "Nothing playing",
   "controlCenter.media.paused": "Paused",
   "controlCenter.media.playing": "Playing",
-  "controlCenter.indicator.mic": "Microphone in use (click to mute)",
-  "controlCenter.indicator.recording": "Screen recording active (click to stop)",
-  "controlCenter.indicator.remote": "Remote session active",
-  "controlCenter.indicator.remotePeers": "Remote session: %1",
-  "controlCenter.indicator.sudo": "Passwordless sudo active (click to disable)",
   "controlCenter.power": "Power",
   "controlCenter.batteryAndPower": "Battery & Power",
   "controlCenter.powerSource": "Power source",
@@ -192,8 +187,8 @@
   "controlCenter.screenRecording.stop": "Stop recording",
   "controlCenter.passwordlessSudo.revoke": "Disable passwordless sudo",
   "controlCenter.passwordlessSudo.active": "Active",
-  "controlCenter.passwordlessSudo.inactive": "Off · Setup › Security",
-  "controlCenter.remoteSession.none": "No active session",
+  "controlCenter.passwordlessSudo.inactive": "Not reported active · Setup › Security",
+  "controlCenter.remoteSession.none": "No active session reported",
   "controlCenter.remoteSession.active": "Session active",
   "controlCenter.remoteSession.peers": "Session from %1"
 }

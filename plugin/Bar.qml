@@ -138,12 +138,6 @@ Item {
   readonly property Connectivity connectivity: Connectivity { active: root.settings.controlCenter }
   // The power profile, read while the Control Center is enabled.
   readonly property PowerProfileAdapter powerProfile: PowerProfileAdapter { active: root.settings.controlCenter }
-  // Native omarchy.indicators owns its state and remains hosted independently
-  // of Control Center. Leave the provisional adapter disabled.
-  readonly property IndicatorsAdapter indicators: IndicatorsAdapter {
-    active: false
-    remoteSessionService: null
-  }
   readonly property string controlCenterWifiPanelId: settings.controlCenter
     ? ControlCenter.panelId("wifi", root.hosting.panelIds(false)) : ""
   readonly property string controlCenterBluetoothPanelId: settings.controlCenter

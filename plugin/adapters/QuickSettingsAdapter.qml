@@ -44,17 +44,24 @@ Scope {
   readonly property var nativeRecording: nativeIndicators && nativeIndicators.hosted && nativeIndicators.hosted.ScreenRecording === true
     ? nativeIndicators.active.ScreenRecording === true : null
   property var _lastNativeRecording: null
-  // The native indicator changes only on its own probe's result: a change to
-  // active, or from active, is the recorder's state. Its first value (before
+  // Passive consumption, no probe. The native indicator changes only on its
+  // own probe's result, and sets `recording = exitCode === 0`: a change to
+  // active confirms a recording, but a change from active is either a stop
+  // or a failed read, which its contract does not tell apart. So it makes
+  // the tile unknown (a click reads again), unless an explicit read here
+  // already established that nothing is recording. Its first value (before
   // any probe) proves nothing.
   onNativeRecordingChanged: {
     const previous = root._lastNativeRecording
     root._lastNativeRecording = root.nativeRecording
     if (!root.active || root.recordingBusy || root.nativeRecording === null) return
-    if (root.nativeRecording === true || previous === true) {
-      root.statusRecording = root.nativeRecording
+    if (root.nativeRecording === true) {
+      root.statusRecording = true
       root.recordingKnown = true
       root.recordingError = false
+    } else if (previous === true && root.statusRecording) {
+      root.statusRecording = false
+      root.recordingKnown = false
     }
   }
 

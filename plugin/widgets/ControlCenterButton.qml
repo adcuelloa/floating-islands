@@ -29,7 +29,6 @@ IslandButton {
   property var powerProfile: null
   property var brightness: null
   property var mediaService: null
-  property var indicators: null
   property var summon: null
   property var reach: ({ top: 0, bottom: 0 })
   property var panelAnchor: null
@@ -84,7 +83,6 @@ IslandButton {
         powerProfile: function() { return root.powerProfile },
         brightness: function() { return root.brightness },
         mediaService: function() { return root.mediaService },
-        indicators: function() { return root.indicators },
         summon: function() { return root.summon },
         open: function() { return root.opened }
       }

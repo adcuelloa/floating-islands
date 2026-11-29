@@ -84,11 +84,6 @@
   "controlCenter.media.idle": "Sin reproducción",
   "controlCenter.media.paused": "En pausa",
   "controlCenter.media.playing": "Reproduciendo",
-  "controlCenter.indicator.mic": "Micrófono en uso (clic para silenciar)",
-  "controlCenter.indicator.recording": "Grabación de pantalla activa (clic para detener)",
-  "controlCenter.indicator.remote": "Sesión remota activa",
-  "controlCenter.indicator.remotePeers": "Sesión remota: %1",
-  "controlCenter.indicator.sudo": "Sudo sin contraseña activo (clic para desactivar)",
   "controlCenter.power": "Energía",
   "controlCenter.batteryAndPower": "Batería y energía",
   "controlCenter.powerSource": "Fuente de energía",
@@ -192,8 +187,8 @@
   "controlCenter.screenRecording.stop": "Detener grabación",
   "controlCenter.passwordlessSudo.revoke": "Desactivar sudo sin contraseña",
   "controlCenter.passwordlessSudo.active": "Activo",
-  "controlCenter.passwordlessSudo.inactive": "Desactivado · Configuración › Seguridad",
-  "controlCenter.remoteSession.none": "Ninguna sesión activa",
+  "controlCenter.passwordlessSudo.inactive": "No se informa activo · Configuración › Seguridad",
+  "controlCenter.remoteSession.none": "No se informa ninguna sesión activa",
   "controlCenter.remoteSession.active": "Sesión activa",
   "controlCenter.remoteSession.peers": "Sesión desde %1"
 }
