@@ -846,6 +846,88 @@ Item {
       compare(bar.tooltip, "", "the stale tooltip stayed")
     }
 
+    // CC8.6.5 (review CC8.6.4, finding A): the release arrives before the
+    // next frame. The pressed button has already moved (the neighbour grew
+    // and the row laid out, or the output changed width); the press must
+    // be cancelled before the release is delivered, with no frame between.
+    function test_releaseBeforeFrame_data() {
+      return [{ tag: "neighbour" }, { tag: "output" }]
+    }
+    function test_releaseBeforeFrame(data) {
+      activate(true, false, false)
+      tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
+      wait(50)
+      const widget = dyn("ScreenRecording")
+      const recording = activeButton(widget, "ScreenRecording")
+      const cell = cellOf(widget)
+      const at = recording.mapToItem(output, recording.width / 2, recording.height / 2)
+      mouseMove(output, at.x, at.y)
+      tryCompare(bar, "tooltip", "bar.stopRecording")
+      mousePress(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
+      if (data.tag === "neighbour") {
+        scene.utilityWidth = 160
+        for (let p = cell.parent; p; p = p.parent) if (typeof p.forceLayout === "function") p.forceLayout()
+      } else {
+        scene.outputWidth = 750
+      }
+      const moved = recording.mapToItem(output, recording.width / 2, recording.height / 2)
+      console.log("cc865-release-before-frame " + data.tag + " " + JSON.stringify({ pressedAt: at.x, movedTo: moved.x, withdrawn: cell.pressWithdrawn, enabled: widget.enabled }))
+      const withdrawnBeforeRelease = cell.pressWithdrawn
+      const tooltipBeforeRelease = bar.tooltip
+      mouseRelease(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
+      compare(actions(), [], "a release before the next frame stopped the recording")
+      verify(Math.abs(moved.x - at.x) > recording.width / 2, "Recording moved before the release: " + at.x + " -> " + moved.x)
+      compare(withdrawnBeforeRelease, true, "cancelled as the button moved, before any frame")
+      compare(tooltipBeforeRelease, "", "its tooltip was gone before the release")
+      compare(scene.utilityClicks, 0, "the press passed to the widget now under the pointer")
+      // Released: the widget takes presses again, at once.
+      compare(cell.pressWithdrawn, false)
+      compare(widget.enabled, true)
+      const now = recording.mapToItem(output, recording.width / 2, recording.height / 2)
+      mouseClick(output, now.x, now.y, Qt.LeftButton, Qt.NoModifier, 0)
+      tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"], 1000, "a click right after the cancellation acts")
+    }
+
+    // Several geometry changes during one held press, the release before
+    // any frame: it stays cancelled through the release, nothing takes it.
+    function test_consecutiveChangesReleaseBeforeFrame() {
+      activate(true, false, false)
+      tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
+      wait(50)
+      const widget = dyn("ScreenRecording")
+      const recording = activeButton(widget, "ScreenRecording")
+      const cell = cellOf(widget)
+      const at = recording.mapToItem(output, recording.width / 2, recording.height / 2)
+      mousePress(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
+      scene.utilityWidth = 160
+      for (let p = cell.parent; p; p = p.parent) if (typeof p.forceLayout === "function") p.forceLayout()
+      const afterFirst = cell.pressWithdrawn
+      scene.outputWidth = 750
+      scene.utilityWidth = 44
+      for (let p = cell.parent; p; p = p.parent) if (typeof p.forceLayout === "function") p.forceLayout()
+      scene.outputWidth = 650
+      const atEnd = { withdrawn: cell.pressWithdrawn, enabled: widget.enabled }
+      mouseRelease(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
+      compare(actions(), [], "a release after several changes ran a native command")
+      compare(afterFirst, true, "cancelled at the first change")
+      compare(atEnd, { withdrawn: true, enabled: false }, "stays cancelled, even back where it began")
+      compare(scene.utilityClicks, 0)
+      compare(widget.enabled, true)
+    }
+
+    // A stationary click with no frame between press and release still
+    // acts: nothing moved, nothing is cancelled.
+    function test_stationaryClickWithoutFrame() {
+      activate(true, false, false)
+      tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
+      wait(50)
+      const recording = activeButton(dyn("ScreenRecording"), "ScreenRecording")
+      const at = recording.mapToItem(output, recording.width / 2, recording.height / 2)
+      mousePress(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
+      mouseRelease(output, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 0)
+      tryCompare(Commons.Util, "ran", ["omarchy-capture-screenrecording --stop-recording"])
+    }
+
     function cellOf(item) {
       for (let p = item; p; p = p.parent) if (p.objectName === "hostedSlot") return p
       return null

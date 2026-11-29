@@ -407,14 +407,43 @@ Island {
         cell.updateIndicatorTooltip()
       }
 
+      // While a press is held, every item whose geometry places the pressed
+      // widget (it and each ancestor up to the window) reports its moves at
+      // once: a relocation withdraws the press synchronously, as the layout
+      // changes, so a release that arrives before the next frame is already
+      // delivered to a disabled widget whose grab Qt has cancelled. The
+      // frame check below stays for any transform no signal reports.
+      readonly property var watchedSignals: ["xChanged", "yChanged", "widthChanged", "heightChanged", "scaleChanged"]
+      property var pressWatch: []
+
+      function watchPress(on: bool) {
+        for (const item of cell.pressWatch) {
+          for (const name of cell.watchedSignals) if (item && item[name]) item[name].disconnect(cell.checkPress)
+        }
+        cell.pressWatch = []
+        if (!on) return
+        const chain = []
+        for (let p = slot.visual ? slot.visual : contentBox; p; p = p.parent) chain.push(p)
+        for (const item of chain) {
+          for (const name of cell.watchedSignals) if (item[name]) item[name].connect(cell.checkPress)
+        }
+        cell.pressWatch = chain
+      }
+
       Connections {
         target: press
         function onActiveChanged() {
           cell.pressWithdrawn = false
-          if (press.active) cell.pressBox = cell.drawnBox()
-          else if (cell.indicator) indicatorTooltipSettle.restart()
+          if (press.active) {
+            cell.pressBox = cell.drawnBox()
+            cell.watchPress(true)
+          } else {
+            cell.watchPress(false)
+            if (cell.indicator) indicatorTooltipSettle.restart()
+          }
         }
       }
+      Component.onDestruction: cell.watchPress(false)
 
       FrameAnimation {
         running: press.active && !cell.pressWithdrawn
