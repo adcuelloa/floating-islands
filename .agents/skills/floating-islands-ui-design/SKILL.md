@@ -159,7 +159,12 @@ native shell:
   until release; never synthetic events or masks). Detect the move from
   the geometry-change signals of the target and its ancestors, so the
   cancellation precedes a release that arrives before the next frame; a
-  frame callback alone is not enough. Diagnostics report mapped,
+  frame callback alone is not enough. Compare the whole rectangle (x, y,
+  width, height), never one axis.
+- **Asynchronous state and intent**: an action needs a read started after
+  the click; any newer native observation voids a pending click and
+  supersedes an older read; ambiguous absence is confirmed only by a read
+  started after it. Never run the opposite of what the user clicked. Diagnostics report mapped,
   scaled drawn and hit bounds and transition state, not nominal slot widths.
 - **Reactive controls**: A stateful tile shows authoritative native state and
   the action a click takes now (Record vs Stop; for sudo, revoke while

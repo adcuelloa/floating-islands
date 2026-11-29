@@ -107,12 +107,14 @@ prototype, and why.
   Supported Qt Quick only: change signals, `Item.enabled` and the delivery
   agent's grab cancellation. No synthetic event, mask change or deferred
   layout.
-- **Recording reads are ordered (CC8.6.5).** A native transition bumps an
-  observation counter that every `--status` read records when it starts.
-  A read superseded by a newer observation authorises nothing and keeps
-  its result only where it agrees with that observation. A click during
-  an informational read waits for it, then a fresh read decides; the
-  action runs only if that read still matches what the tile showed.
+- **Recording reads are ordered (CC8.6.5, CC8.6.7).** A change in whether
+  the native indicator reports active (including across hosting changes)
+  bumps an observation counter that every `--status` read and every click
+  records. A superseded read establishes and authorises nothing; ambiguous
+  inactivity is confirmed only by a read started after it. A click is
+  voided by any later observation and authorised only by its own read,
+  matching what the tile showed. No session IDs or other authority: the
+  native indicator and `--status` remain the only sources.
 - **Quick Settings follow native authority.** Screen Recording and
   Passwordless Sudo read the hosted native indicators' own state, which
   Omarchy's helpers refresh on every change, instead of probing again;

@@ -91,7 +91,9 @@ CC8.6.2 cases on a 650 logical px output:
   semantics, and an ordinary click still acts. A release with no frame
   after the relocation (neighbour growth, output width, several changes in
   one press) runs nothing, a click right after acts, and a stationary click
-  with no frame acts (CC8.6.5).
+  with no frame acts (CC8.6.5). CC8.6.7 makes it a matrix: horizontal,
+  vertical (top to bottom and back), both at once, a shift that keeps the
+  pointer on the button (the native click runs), and a native retirement.
 - **Width sweep, 1700 to 600 px and back.** The flexible islands shrink and
   hide one at a time, the clock shifts, a shortcut hides, and everything
   restores. Stage and per-step frames are saved.
@@ -106,7 +108,10 @@ CC8.6.2 cases on a 650 logical px output:
   Setup › Security menu; active runs only the native revoke), with no probe
   beyond the native indicators' own and that one read.
 
-`tests/qml/tst_quick_settings.qml` covers Recording read ordering (CC8.6.5):
+`tests/qml/tst_quick_settings.qml` covers Recording read ordering (CC8.6.5;
+CC8.6.7 adds a data-driven transition matrix of clicks, observations,
+hosting changes and read results, each row checking the command that runs,
+the read count, the final tile and recovery by a new click, and a timeout):
 an informational read during a click never authorises it, an older idle
 result never replaces a newer native active observation, a superseded or
 failed action read acts on nothing, a contradicting fresh read waits for a

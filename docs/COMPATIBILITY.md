@@ -468,15 +468,28 @@ only reads it again.
   - A click re-reads the status and acts only if it still matches what the
     tile showed. A stop's exit code is not taken as the state: it is read
     again.
-  - *Ordering (CC8.6.5).* An informational read never authorises a click:
-    a click during one waits for it, then a fresh read decides, and a
-    repeated click meanwhile does nothing. A native transition while a
-    read runs supersedes it: the result authorises nothing, is kept only
-    where it agrees with the newer observation (a newer active stays), and
-    otherwise leaves the tile unknown with one more read. If the fresh read
-    contradicts what the tile showed, the tile shows the new state and
-    waits for a new click. A fresh read narrows, but cannot close, the
-    window in which the recorder changes before the native command runs.
+  - *Ordering (CC8.6.5, CC8.6.7).* An *observation* is a change in
+    whether the native indicator reports active, either way and across
+    hosting changes (an indicator hosted already active counts; its first
+    inactive value does not). Active is authoritative; not reported active
+    after active (a stop, a failed native read, or no longer hosted) is
+    ambiguous. Each read and each click records the observation count.
+
+    | Event | Effect |
+    | --- | --- |
+    | Click | Records its intent (the state the tile showed) and the count. During a read: waits for it. Busy: refused |
+    | Observation | Voids any click recorded before it, queued or reading; a fresh read never revives it. Active: shown at once. Ambiguous: unknown, confirmation pending |
+    | Read ends, not superseded | The state; clears a pending confirmation. A queued click whose state still matches starts its own read; a click's own read acts only if it matches |
+    | Read ends, superseded | Establishes and authorises nothing: a newer active stays, otherwise unknown with confirmation pending |
+    | Read fails or times out | Unknown; authorises nothing; drops pending confirmation (no retry) |
+    | Adapter free again | A pending confirmation reads once, coalesced with any running read |
+
+    A voided or contradicted click never runs the opposite action: the tile
+    shows the newer state and waits for a new click. Reads stay serialized
+    and bounded; nothing polls. Under the upstream contract two things
+    cannot be made atomic: a recorder change that no native probe reports,
+    and the interval between a valid status read and the native command
+    it authorises.
 - **Remote Session.** Omarchy's remote-session service, with its state and
   peers, as the native indicator reads them. It is informative (a static
   text role, no pointing hand), since there is no native disconnect. While a
@@ -614,7 +627,11 @@ would therefore still run its action on release. While a hosted slot is
 pressed, its drawn box is checked each frame (`FrameAnimation`, only while
 pressed) and, so that no frame is needed, at once whenever the pressed
 widget or any ancestor reports a change of position, size or scale (the
-layout moving it, the output changing width). The check therefore happens
+layout moving it, the output changing width, the bar changing edge). The
+whole drawn rectangle is compared, x, y, width and height (CC8.6.7), and
+containment is two-dimensional. A change the native widget makes to its
+own private children is not observed; there the native button itself
+stops taking the release. The check therefore happens
 when the layout changes, before a release that follows can be delivered,
 even with no frame in between (CC8.6.5). Once the box has moved and no
 longer holds the pointer, the press is withdrawn: the slot's widget is disabled until the release, so Qt cancels

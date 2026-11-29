@@ -44,38 +44,49 @@ Scope {
   readonly property var nativeRecording: nativeIndicators && nativeIndicators.hosted && nativeIndicators.hosted.ScreenRecording === true
     ? nativeIndicators.active.ScreenRecording === true : null
   property var _lastNativeRecording: null
-  // Observation ordering: bumped on every native transition (not its first
-  // value, which proves nothing). A read records it when it starts; a read
-  // that ends after a newer observation is superseded (see the status
-  // process). A click during an informational read is queued: the action
-  // is authorised only by a read started after the click.
+  // Ordering (see docs/COMPATIBILITY.md, Screen Recording):
+  //  - An observation is a change in whether the native indicator reports
+  //    active, whichever way and across hosting changes (an indicator that
+  //    becomes hosted already active counts; its first inactive value does
+  //    not). `_observation` counts them.
+  //  - Active is authoritative. Not reported active after active (a stop, a
+  //    failed native read, or no longer hosted) is ambiguous: the tile is
+  //    unknown and needs a read started after it (`_confirmPending`).
+  //  - A read records the count when it starts; one that ends after a newer
+  //    observation is superseded: it establishes nothing and authorises
+  //    nothing.
+  //  - A click records the count (`_intentObservation`). Any later
+  //    observation voids that intent, queued or reading; a fresh read never
+  //    revives it. A click during an informational read waits for it, then
+  //    a read started after the click decides.
+  //  - Pending confirmation runs once the adapter is free, coalesced with
+  //    any read already running; a failed or timed-out read drops it (no
+  //    retry).
   property int _observation: 0
   property int _readObservation: 0
+  property int _intentObservation: 0
   property bool _actionQueued: false
-  // Passive consumption. The native indicator changes only on its own
-  // probe's result, and sets `recording = exitCode === 0`: a change to active
-  // confirms a recording, but a change from active is either a stop or a
-  // failed read, which its contract does not tell apart. So it makes the
-  // tile unknown and asks the recorder once (readRecording, which joins a
-  // read already pending and starts none while an action runs), unless an
-  // explicit read here already established that nothing is recording. A
-  // failed read leaves it unknown; nothing retries. Its first value (before
-  // any probe) proves nothing.
-  // While an action is pending the observation still updates the tile (a
-  // superseded check then shows it); only reads wait for the action.
+  property bool _confirmPending: false
+  // Passive consumption: the native indicator changes only on its own
+  // probe's result (`recording = exitCode === 0`). While an action is
+  // pending observations still update the tile; only reads wait.
   onNativeRecordingChanged: {
     const previous = root._lastNativeRecording
     root._lastNativeRecording = root.nativeRecording
-    if (previous !== null && root.nativeRecording !== null) root._observation++
-    if (!root.active || root.nativeRecording === null) return
-    if (root.nativeRecording === true) {
+    const wasActive = previous === true
+    const isActive = root.nativeRecording === true
+    if (wasActive !== isActive) root._observation++
+    if (!root.active) return
+    if (isActive) {
       root.statusRecording = true
       root.recordingKnown = true
       root.recordingError = false
-    } else if (previous === true && root.statusRecording) {
+      root._confirmPending = false
+    } else if (wasActive && root.statusRecording) {
       root.statusRecording = false
       root.recordingKnown = false
-      Qt.callLater(root.readRecording)
+      root._confirmPending = true
+      Qt.callLater(root.confirmRecording)
     }
   }
 
@@ -87,6 +98,7 @@ Scope {
       if (recordingCommandProc.running) recordingCommandProc.running = false
       root.recordingBusy = false
       root._actionQueued = false
+      root._confirmPending = false
       root.recordingKnown = false
       root.reminderKnown = false
       root._recordingPhase = "idle"
@@ -101,15 +113,22 @@ Scope {
     recordingTimeout.restart()
   }
 
+  // A queued click's own read, unless an observation since the click has
+  // voided it (then the tile shows that and waits for a new click).
   function startQueuedCheck() {
-    if (!root.active || !root.recordingBusy || root._recordingPhase !== "awaitingCheck" || recordingStatusProc.running) {
-      if (root._recordingPhase === "awaitingCheck") {
-        root.recordingBusy = false
-        root._recordingPhase = "idle"
-      }
+    if (root._recordingPhase !== "awaitingCheck") return
+    if (!root.active || !root.recordingBusy || recordingStatusProc.running || root._intentObservation !== root._observation) {
+      root.recordingBusy = false
+      root._recordingPhase = "idle"
+      Qt.callLater(root.confirmRecording)
       return
     }
     root.startRecordingRead("checkForAction")
+  }
+
+  // An ambiguous observation's confirmation, once nothing else runs.
+  function confirmRecording() {
+    if (root._confirmPending) root.readRecording()
   }
 
   function readRecording() {
@@ -167,6 +186,7 @@ Scope {
         return true
       }
       root._expectRecording = root.recording
+      root._intentObservation = root._observation
       root.recordingBusy = true
       root.recordingError = false
       if (recordingStatusProc.running) {
@@ -280,38 +300,36 @@ Scope {
       const phase = root._recordingPhase
       const queued = root._actionQueued
       root._actionQueued = false
-      // A failed read authorises nothing.
+      // A failed read authorises nothing and confirms nothing; no retry.
       if (exitStatus !== 0 || (exitCode !== 0 && exitCode !== 1)) {
         root.recordingError = true
         root.recordingKnown = false
         root.recordingBusy = false
+        root._confirmPending = false
         root._recordingPhase = "idle"
         return
       }
       const activeNow = exitCode === 0
       root.recordingAvailable = true
-      // Superseded: a native observation arrived while this read ran. Its
-      // result is kept only where it agrees with that newer observation; a
-      // newer active stays; against a newer "not reported active" it is
-      // unknown and read once more. It authorises no action.
+      // Superseded: an observation arrived while this read ran. A newer
+      // active report stays; otherwise the newer observation is ambiguous
+      // and only a read started after it may confirm it, whatever this
+      // result says. Nothing is authorised.
       if (root._readObservation !== root._observation) {
-        let again = false
-        if (activeNow === root.nativeRecording) {
-          root.statusRecording = activeNow
-          root.recordingKnown = true
-        } else if (root.nativeRecording !== true) {
+        if (root.nativeRecording !== true) {
           root.statusRecording = false
           root.recordingKnown = false
-          again = true
+          root._confirmPending = true
         }
         root.recordingError = false
         root.recordingBusy = false
         root._recordingPhase = "idle"
-        if (again) Qt.callLater(root.readRecording)
+        Qt.callLater(root.confirmRecording)
         return
       }
       root.statusRecording = activeNow
       root.recordingKnown = true
+      root._confirmPending = false
       // A click during an informational read: if the state still matches
       // what the tile showed, a fresh read decides; otherwise the tile shows
       // the new state and waits for a new click.
@@ -327,8 +345,10 @@ Scope {
         }
         return
       }
-      // Changed since the tile was clicked: show the new state, act on nothing.
-      if (phase === "checkForAction" && activeNow !== root._expectRecording) {
+      // Changed since the tile was clicked (an observation voided the click,
+      // or the state is not the one it showed): show the new state, act on
+      // nothing, wait for a new click.
+      if (phase === "checkForAction" && (activeNow !== root._expectRecording || root._intentObservation !== root._observation)) {
         root.recordingError = false
         root.recordingBusy = false
         root._recordingPhase = "idle"
@@ -355,6 +375,7 @@ Scope {
       if (!running && !root._recordingExited && (root._recordingPhase === "refresh" || root._recordingPhase === "checkForAction")) {
         recordingTimeout.stop()
         root._actionQueued = false
+        root._confirmPending = false
         root.recordingAvailable = false
         root.recordingKnown = false
         root.recordingError = true
@@ -375,8 +396,10 @@ Scope {
       root.recordingBusy = false
       root._recordingPhase = "idle"
       // A stop's exit code is not the recorder's state: read it, once this
-      // process has finished.
+      // process has finished. An observation during the command that needs
+      // confirming is read then too.
       if (phase === "stop") Qt.callLater(root.readRecording)
+      else Qt.callLater(root.confirmRecording)
     }
     onRunningChanged: {
       if (!running && !root._recordingExited && (root._recordingPhase === "stop" || root._recordingPhase === "menu")) {
@@ -388,12 +411,16 @@ Scope {
     }
   }
 
+  // How long a recorder read or command may take before it is abandoned.
+  property int recordingTimeoutInterval: 10000
+
   Timer {
     id: recordingTimeout
-    interval: 10000
+    interval: root.recordingTimeoutInterval
     onTriggered: {
       root._recordingExited = true
       root._actionQueued = false
+      root._confirmPending = false
       if (recordingStatusProc.running) recordingStatusProc.running = false
       if (recordingCommandProc.running) recordingCommandProc.running = false
       root.recordingError = true

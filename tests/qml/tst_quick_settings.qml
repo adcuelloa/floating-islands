@@ -367,6 +367,187 @@ Item {
       compare(commands("omarchy-capture-screenrecording").length, 3, "one read per click, no retry")
     }
 
+    // ------------------------------------------------ CC8.6.7 ordering
+    // Review CC8.6.6, ported as reproduced.
+
+    // B1: a queued Stop must not survive an observed restart that happens
+    // after its informational read ended and before its own read starts.
+    function test_queuedStopDoesNotSurviveARestartBeforeItsRead() {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      read(0)
+      adapter.readRecording()
+      const refresh = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      verify(adapter.screenRecording.activate())
+      refresh.testExit(0)
+      compare(commands("omarchy-capture-screenrecording").length, 1)
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      wait(0)
+      const check = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      if (check.running) check.testExit(0)
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").filter(function(argv) { return argv[1] !== "--status" }), [],
+        "the old queued Stop stopped the newly active recording")
+      compare(tile.action, "stop", "the tile shows the later recording and waits for a new click")
+    }
+
+    // B1: a restart observed while the click's own read runs.
+    function test_restartDuringActionReadCancelsStop() {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      read(0)
+      verify(adapter.screenRecording.activate())
+      const check = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      check.testExit(0)
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").filter(function(argv) { return argv[1] !== "--status" }), [])
+      compare(commands("omarchy-capture-screenrecording").length, 1, "an active report needs no follow-up read")
+      wait(100)
+      compare(ProcessTrap.commands.length, 1, "no retry without another observation")
+      verify(adapter.screenRecording.enabled)
+    }
+
+    // B2: an active report from a newly hosted indicator, after an unhosted
+    // interval, supersedes an older action read.
+    function test_newlyHostedActiveSupersedesActionRead() {
+      read(1)
+      verify(adapter.screenRecording.activate())
+      const check = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      adapter.nativeIndicators = ({ hosted: {}, active: {} })
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      verify(adapter.screenRecording.enabled)
+      check.testExit(1)
+      wait(0)
+      compare(commands("omarchy-menu"), [], "the older read authorised Record over a newer active report")
+      verify(adapter.screenRecording.enabled)
+    }
+
+    // B3: an idle sample from before repeated transitions does not confirm
+    // the ambiguous inactivity they end in; one fresh read does.
+    function test_ambiguousInactivityNeedsAFreshRead() {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      read(1)
+      adapter.readRecording()
+      const olderRead = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      verify(olderRead.running)
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      verify(!adapter.screenRecording.known)
+      olderRead.testExit(1)
+      wait(0)
+      verify(!adapter.screenRecording.known, "a pre-transition idle sample confirmed the ambiguous inactivity")
+      compare(commands("omarchy-capture-screenrecording").length, 2, "one coalesced fresh confirmation")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(100)
+      verify(adapter.screenRecording.enabled)
+      compare(commands("omarchy-capture-screenrecording").length, 2)
+    }
+
+    // The transition matrix. Steps: "a" / "i" / "u" the native indicator
+    // reports active / not active / is not hosted; "R" an informational
+    // read; "C" a click (accepted), "c" a click refused as busy; "0" / "1" /
+    // "2" the running status read exits so; "T" the event loop turns.
+    // Each row: the native command that runs (or none), the status reads,
+    // the tile's final status and action. Where the intent was dropped, a
+    // new explicit click then works (recover: what the recorder reports).
+    function test_transitionMatrix_data() {
+      return [
+        { tag: "click during a refresh", init: "i1", steps: "RC1T1T", runs: "menu", reads: 2, status: "off", action: "start" },
+        { tag: "transition while queued", init: "a0", steps: "RCia0T", runs: "", reads: 1, status: "on", action: "stop", recover: 0 },
+        { tag: "transition between refresh and check", init: "a0", steps: "RC0iaT", runs: "", reads: 1, status: "on", action: "stop", recover: 0 },
+        { tag: "transition during the check", init: "a0", steps: "Cia0T", runs: "", reads: 1, status: "on", action: "stop", recover: 0 },
+        { tag: "inactive-active-inactive while Record pends", init: "i1", steps: "Cai1T", runs: "", reads: 2, status: "unknown", action: "refresh", recover: 1 },
+        { tag: "unhosted then a newer active report", init: "-1", steps: "Ciua1T", runs: "", reads: 1, status: "on", action: "stop", recover: 0 },
+        { tag: "repeated transitions to ambiguous inactivity", init: "i1", steps: "Raiai1T", runs: "", reads: 2, status: "unknown", action: "refresh", recover: 1 },
+        { tag: "old idle agreeing with newer ambiguous inactivity", init: "i1", steps: "Rai1T", runs: "", reads: 2, status: "unknown", action: "refresh", recover: 1 },
+        { tag: "newer active, then an older idle result", init: "i1", steps: "Ra1T", runs: "", reads: 1, status: "on", action: "stop" },
+        { tag: "failed action read", init: "-1", steps: "C2T", runs: "", reads: 1, status: "failed", action: "refresh", recover: 1 },
+        { tag: "contradicting fresh action read", init: "-1", steps: "C0T", runs: "", reads: 1, status: "on", action: "stop", recover: 0 },
+        { tag: "repeated click while busy", init: "-1", steps: "Cc1Tc", runs: "menu", reads: 1, status: "off", action: "start" }
+      ]
+    }
+    function test_transitionMatrix(data) {
+      const hosted = { ScreenRecording: true }
+      function native(step) {
+        adapter.nativeIndicators = step === "u" ? ({ hosted: {}, active: {} })
+          : ({ hosted: hosted, active: step === "a" ? { ScreenRecording: true } : {} })
+      }
+      // Initial state: the native indicator (or none), then a read's result.
+      if (data.init[0] === "a" || data.init[0] === "i") native(data.init[0])
+      read(Number(data.init[1]))
+      for (const step of data.steps) {
+        if (step === "a" || step === "i" || step === "u") native(step)
+        else if (step === "R") adapter.readRecording()
+        else if (step === "C") verify(adapter.screenRecording.activate(), data.tag + ": click accepted")
+        else if (step === "c") verify(!adapter.screenRecording.activate(), data.tag + ": click refused while busy")
+        else if (step === "T") wait(0)
+        else {
+          const proc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+          verify(proc && proc.running, data.tag + ": a status read is running for step " + step)
+          proc.testExit(Number(step))
+        }
+      }
+      wait(0)
+      // A dispatched native command finishes.
+      for (const proc of ProcessTrap.log) if (proc.running && proc.command[1] !== "--status") proc.testExit(0)
+      wait(0)
+      const ran = commands("omarchy-menu").length > 0 ? "menu"
+        : (commands("omarchy-capture-screenrecording").some(function(a) { return a[1] === "--stop-recording" }) ? "stop" : "")
+      const reads = commands("omarchy-capture-screenrecording").filter(function(a) { return a[1] === "--status" }).length
+      console.log("cc867-matrix " + JSON.stringify({ tag: data.tag, ran: ran, reads: reads, status: tile.status, action: tile.action }))
+      compare(ran, data.runs, data.tag + ": native command")
+      compare(reads, data.reads, data.tag + ": status reads")
+      compare(tile.status, data.status, data.tag + ": final status")
+      compare(tile.action, data.action, data.tag + ": final action")
+      wait(200)
+      compare(commands("omarchy-capture-screenrecording").filter(function(a) { return a[1] === "--status" }).length, reads, data.tag + ": no further autonomous read")
+      if (data.recover === undefined) return
+      // Recovery: a pending confirmation answers (or an unknown tile's click
+      // reads), then a new explicit click works, for the action it shows.
+      const pending = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      if (pending && pending.running) {
+        pending.testExit(data.recover)
+        wait(0)
+      } else if (tile.action === "refresh") {
+        tile.activate()
+        ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(data.recover)
+        wait(0)
+      }
+      ProcessTrap.clear()
+      const expected = data.recover === 0 ? "stop" : "start"
+      compare(tile.action, expected, data.tag + ": recovered")
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(data.recover)
+      wait(0)
+      if (expected === "stop") verify(commands("omarchy-capture-screenrecording").some(function(a) { return a[1] === "--stop-recording" }), data.tag + ": a new click stops")
+      else compare(commands("omarchy-menu").length, 1, data.tag + ": a new click opens the start menu")
+    }
+
+    // A status read that never answers times out: unknown, nothing runs,
+    // no retry; the next click reads again and works.
+    function test_timeoutAndRecovery() {
+      adapter.recordingTimeoutInterval = 100
+      read(1)
+      verify(adapter.screenRecording.activate())
+      tryCompare(tile, "status", "failed", 1000)
+      compare(adapter.screenRecording.known, false)
+      compare(commands("omarchy-menu"), [])
+      wait(300)
+      compare(commands("omarchy-capture-screenrecording").length, 1, "no retry")
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(commands("omarchy-menu").length, 1, "recovered")
+      adapter.recordingTimeoutInterval = 10000
+    }
+
     function test_followsTheNativeIndicators() {
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
       wait(0)
@@ -426,7 +607,15 @@ Item {
 
     // A stop from the tile: its own post-action read settles the state, and
     // the native change that the stop broadcasts reads nothing more.
-    function test_stopReadsOnceOnly() {
+    // A stop from the tile, then the native indicator's own report of it.
+    // Reported before the post-stop read starts, that read confirms it;
+    // reported while it runs, the read predates the report and one more
+    // read confirms it (CC8.6.7). Bounded either way, no retry.
+    function test_stopReadsOnceOnly_data() {
+      return [{ tag: "reported before the post-stop read", during: false, reads: 3 },
+        { tag: "reported during the post-stop read", during: true, reads: 4 }]
+    }
+    function test_stopReadsOnceOnly(data) {
       read(0)
       compare(tile.action, "stop")
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
@@ -439,17 +628,21 @@ Item {
       wait(0)
       compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"], ["omarchy-capture-screenrecording", "--stop-recording"]])
       ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      if (!data.during) adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
       wait(0)
-      // The native indicator's own probe reports the stop before or after
-      // the tile's read; either way one read follows the stop.
-      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
-      wait(0)
-      compare(commands("omarchy-capture-screenrecording").length, 3, "a single read after the stop")
+      compare(commands("omarchy-capture-screenrecording").length, 3, "one read after the stop")
+      if (data.during) {
+        adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
+        ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+        wait(0)
+        compare(tile.action, "refresh", "a read that predates the report does not confirm it")
+        compare(commands("omarchy-capture-screenrecording").length, 4, "one confirmation, coalesced")
+      }
       ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
       wait(0)
       compare(tile.action, "start")
       wait(300)
-      compare(commands("omarchy-capture-screenrecording").length, 3)
+      compare(commands("omarchy-capture-screenrecording").length, data.reads, "bounded, no retry")
     }
 
     // The native Screen recording indicator excluded or not hosted: the
