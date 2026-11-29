@@ -267,3 +267,35 @@ test("shortcutLevel hides one at a time and restores with hysteresis", () => {
   for (let i = 0; i < 8; i++) level = Layout.shortcutLevel(level, 4, -room(level), width, 24);
   assert.equal(level, 1);
 });
+
+test("omissionOrder: a widget with a Control Center route first, then the widest, then the later one", () => {
+  const order = Layout.omissionOrder([
+    { id: "a", width: 625, route: false, index: 4 },
+    { id: "b", width: 40, route: true, index: 5 },
+    { id: "c", width: 200, route: true, index: 6 },
+    { id: "d", width: 625, route: false, index: 7 }
+  ]);
+  assert.deepEqual(order.map((c) => c.id), ["c", "b", "d", "a"]);
+});
+
+test("omissionStep omits one at a time, sticks, restores the last first with hysteresis", () => {
+  const order = [
+    { id: "wide", width: 300, route: false, index: 1 },
+    { id: "small", width: 60, route: false, index: 2 },
+    { id: "gone", width: 0, route: false, index: 3 }
+  ];
+  assert.deepEqual(Layout.omissionStep([], order, 10, 0, 24), ["wide"]);
+  assert.deepEqual(Layout.omissionStep(["wide"], order, 5, 305, 24), ["wide", "small"]);
+  assert.deepEqual(Layout.omissionStep(["wide", "small"], order, 5, 65, 24), ["wide", "small"], "nothing drawn left to omit");
+  assert.deepEqual(Layout.omissionStep(["wide"], order, -100, 200, 24), ["wide"], "the last omitted does not fit yet");
+  assert.deepEqual(Layout.omissionStep(["wide"], order, -330, -20, 24), ["wide"], "within the hysteresis");
+  assert.deepEqual(Layout.omissionStep(["wide"], order, -330, -24, 24), [], "fits with the hysteresis to spare");
+  assert.deepEqual(Layout.omissionStep(["wide", "small"], order, -400, -100, 24), ["wide"], "the last omitted returns first");
+  assert.deepEqual(Layout.omissionStep(["removed", "wide"], order, 50, 0, 24), ["wide"], "no longer a candidate: dropped first");
+  // Stable: a step from either side of the limit settles and stays.
+  /** @param {string[]} omitted */
+  const need = (omitted) => 700 - omitted.reduce((sum, id) => sum + (order.find((c) => c.id === id)?.width || 0), 0) - 500;
+  let omitted = /** @type {string[]} */ ([]);
+  for (let i = 0; i < 6; i++) omitted = Layout.omissionStep(omitted, order, need(omitted), omitted.length ? need(omitted.slice(0, -1)) : 0, 24);
+  assert.deepEqual(omitted, ["wide"]);
+});

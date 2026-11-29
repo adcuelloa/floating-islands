@@ -7,7 +7,8 @@
 // The Quick Settings grid, five to a row (the owner-approved 5×2 order).
 // "status" tiles inform and act only where a native action exists: Remote
 // Session has none; Passwordless Sudo revokes while granted and never
-// grants (that stays the deliberate Setup › Security route).
+// grants: while not reported active it opens the native Setup › Security
+// menu, where Omarchy confirms and authenticates the grant itself.
 var TILES = [
   { key: "nightlight", service: "omarchy.nightlight", kind: "toggle" },
   { key: "stayAwake", service: "omarchy.idle", kind: "toggle" },
@@ -31,7 +32,8 @@ function known(proxy) {
 
 // What activating a tile does, from its observed state: "toggle", "open",
 // "start" / "stop" (recording), "show" / "create" (reminders), "update",
-// "revoke" (passwordless sudo, while granted), "refresh" (state unknown: read
+// "revoke" (passwordless sudo, while granted), "setup" (passwordless sudo,
+// while not reported active: the native Setup › Security menu), "refresh" (state unknown: read
 // it again, act on nothing) or "none" (an informative tile).
 function tileAction(key, proxy) {
   if (!proxy || proxy.available === false) return "none"
@@ -43,7 +45,7 @@ function tileAction(key, proxy) {
   var on = proxy.enabled === true
   if (key === "screenRecording") return on ? "stop" : "start"
   if (key === "reminder") return on ? "show" : "create"
-  if (key === "passwordlessSudo") return on ? "revoke" : "none"
+  if (key === "passwordlessSudo") return on ? "revoke" : "setup"
   return "none"
 }
 

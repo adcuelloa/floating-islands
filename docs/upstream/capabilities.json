@@ -694,7 +694,7 @@
       "depends_on": ["omarchy.idle", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"],
       "integration": {"current": "hosted", "intended": "pending-review"},
       "placement": {
-        "current": "Configured native instances hosted in the status island; with the Control Center, one native instance per indicator (default inventory without Night Light, Do Not Disturb and Stay Awake), each its own button leading the island (next to the anchored edge only where an active warning would not fit), shown only while active. The Control Center's Screen Recording and Passwordless Sudo tiles follow these instances' own state",
+        "current": "Configured native instances hosted in the status island; with the Control Center, one native instance per indicator (default inventory without Night Light, Do Not Disturb and Stay Awake), each its own button leading the island (next to the anchored edge only where an active warning would not fit), shown only while active. The Control Center's Screen Recording and Passwordless Sudo tiles follow these instances' own state; while sudo is not reported active its tile opens the native menu at Setup › Security (omarchy-menu summon setup.security, default/omarchy/omarchy-menu.jsonc), never granting itself",
         "proposed": null,
         "approval": "open",
         "rfc": "Q4"

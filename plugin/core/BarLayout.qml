@@ -81,19 +81,19 @@ Item {
 
   function updateTier() {
     if (root.screenWidth <= 0) return
-    var key = root.screenWidth + ":" + root.bar.clockFormat
+    const key = root.screenWidth + ":" + root.bar.clockFormat
     if (root._slackKey !== key) {
       root._slackKey = key
       root.observedTierSlack = ({})
     }
-    var next = Layout.chooseTier(root.screenWidth, root.demands, root.m, root.autoTier, root.observedTierSlack)
+    const next = Layout.chooseTier(root.screenWidth, root.demands, root.m, root.autoTier, root.observedTierSlack)
     root.autoTier = next
-    var currentFit = Layout.fit(root.screenWidth, root.demands[next], root.m)
+    const currentFit = Layout.fit(root.screenWidth, root.demands[next], root.m)
     if (currentFit.fits) {
-      var prevPeak = root.observedTierSlack[next]
+      const prevPeak = root.observedTierSlack[next]
       if (prevPeak === undefined || currentFit.slack > prevPeak) {
-        var updated = ({})
-        for (var k in root.observedTierSlack) updated[k] = root.observedTierSlack[k]
+        const updated = ({})
+        for (const k in root.observedTierSlack) updated[k] = root.observedTierSlack[k]
         updated[next] = currentFit.slack
         root.observedTierSlack = updated
       }
@@ -161,11 +161,77 @@ Item {
   onClockDeficitChanged: Qt.callLater(root.updateShortcuts)
   onShortcutCandidatesChanged: Qt.callLater(root.updateShortcuts)
 
-  // The hosted island does not fit right of the launcher even with every
-  // redundant shortcut hidden: a native widget wider than the output allows.
-  // Reported, never hidden by drawing order (docs/COMPATIBILITY.md).
+  // The room right of the launcher the hosted island must keep to, so it
+  // never covers the workspaces and its critical warnings stay on the output.
   readonly property real hostedRoom: screenWidth - 2 * m.sideMargin - leftWidth - m.groupGap
+
+  // ------------------------------------------- over-wide hosted widgets
+  //
+  // When the hosted island would not fit in that room even with every
+  // redundant shortcut hidden, optional hosted widgets give way one at a
+  // time, the same way (`replacedIds`: drawn at zero width, still mounted,
+  // registered, numbered, monitoring and reachable through their panels and
+  // hotkeys). A widget the Control Center still reaches (All panels) goes
+  // before one it does not, then the widest (Layout.omissionOrder). Never the
+  // native indicators (the critical warnings), the Control Center or Battery;
+  // never for the clock's sake. Each output decides for its own width; the
+  // last omitted returns first, once it fits with hysteresis to spare.
+  // Nothing is saved. Only with the Control Center, like the shortcuts:
+  // without it the native presentation is kept and an overflow is reported.
+  readonly property var omissionCandidates: {
+    if (!bar.settings.controlCenter) return []
+    const entries = Array.isArray(bar.hostedPresentation) ? bar.hostedPresentation : []
+    const replaced = Array.isArray(bar.replacedHostedIds) ? bar.replacedHostedIds : []
+    const links = Array.isArray(bar.controlCenterLinks) ? bar.controlCenterLinks : []
+    const seen = []
+    const out = []
+    for (let i = 0; i < entries.length; i++) {
+      const id = entries[i] && typeof entries[i].id === "string" ? entries[i].id : ""
+      if (!id || seen.indexOf(id) !== -1) continue
+      seen.push(id)
+      if (id === "omarchy.indicators" || replaced.indexOf(id) !== -1 || shortcutOrder.indexOf(id) !== -1) continue
+      out.push({
+        id: id,
+        width: hosted.presentedWidth(id),
+        route: links.some(function(link) { return link && link.id === id }),
+        index: i
+      })
+    }
+    return Layout.omissionOrder(out)
+  }
+  property var overflowOmitted: []
+  // Hidden whatever the room: the bar's own replacements and every
+  // redundant shortcut, which give way first.
+  readonly property var leastHidden: (Array.isArray(bar.replacedHostedIds) ? bar.replacedHostedIds : []).concat(shortcutCandidates)
+  readonly property real hostedOverflowBy: screenWidth > 0 ? hosted.settledWidth(leastHidden.concat(overflowOmitted)) - hostedRoom : 0
+  readonly property real hostedRestoreBy: screenWidth > 0 && overflowOmitted.length > 0
+    ? hosted.settledWidth(leastHidden.concat(overflowOmitted.slice(0, -1))) - hostedRoom : 0
+
+  function updateOmissions() {
+    if (root.screenWidth <= 0) return
+    const next = Layout.omissionStep(root.overflowOmitted, root.omissionCandidates, root.hostedOverflowBy, root.hostedRestoreBy, root.m.hysteresis)
+    if (next.join("\n") !== root.overflowOmitted.join("\n")) root.overflowOmitted = next
+  }
+  onHostedOverflowByChanged: Qt.callLater(root.updateOmissions)
+  onHostedRestoreByChanged: Qt.callLater(root.updateOmissions)
+  onOmissionCandidatesChanged: Qt.callLater(root.updateOmissions)
+  onOverflowOmittedChanged: Qt.callLater(root.updateOmissions)
+
+  // What this output's layout does not draw now, beyond the bar's own
+  // replacements. A tooltip of a widget that stops being drawn goes with it
+  // (a held press on it is withdrawn by the slot itself).
+  readonly property var presentationHidden: responsiveHiddenIds.concat(overflowOmitted)
+  onPresentationHiddenChanged: {
+    const target = root.bar.tooltipTarget
+    if (target && root.presentationHidden.indexOf(hosted.moduleOf(target)) !== -1) root.bar.hideTooltip(target)
+  }
+
+  // Still wider than its room: with every optional widget omitted, the
+  // essential layout itself (workspaces, warnings, Control Center, Battery)
+  // does not fit this output. Reported, never hidden by drawing order.
   readonly property bool hostedOverflow: screenWidth > 0 && hostedWidth > hostedRoom
+  readonly property real essentialMinimumWidth: Math.ceil(2 * m.sideMargin + leftWidth + m.groupGap
+    + hosted.settledWidth(leastHidden.concat(omissionCandidates.map(function(c) { return c.id }))))
 
   // -------------------------------------------------------------- islands
 
@@ -255,7 +321,7 @@ Item {
       availableWidth: root.screenWidth > 0 ? root.hostedRoom : -1
       control: root.bar.settings.controlCenter ? controlCenterEntry : null
       trailing: root.bar.settings.controlCenter ? batteryEntry : null
-      replacedIds: root.bar.replacedHostedIds.concat(root.responsiveHiddenIds)
+      replacedIds: root.bar.replacedHostedIds.concat(root.presentationHidden)
     }
   }
 
@@ -402,10 +468,22 @@ Item {
         mediaShown: mediaIsland.visible,
         mediaFits: mediaIsland.fits,
         shortcutsHidden: root.responsiveHiddenIds,
+        // Optional hosted widgets not drawn because the hosted island would
+        // not fit beside the workspaces, and whether the Control Center
+        // still reaches each (its panel under All panels).
+        omitted: root.overflowOmitted.map(function(id) {
+          const links = Array.isArray(root.bar.controlCenterLinks) ? root.bar.controlCenterLinks : []
+          return { id: id, reason: "hostedOverflow", route: links.some(function(link) { return link && link.id === id }) ? "controlCenterPanel" : "none" }
+        }),
         hostedOverflow: root.hostedOverflow,
         hostedRoom: root.hostedRoom,
         // The narrowest output this content fits with the time-only clock.
-        minimumWidth: Math.ceil(2 * root.m.sideMargin + root.leftWidth + 2 * root.m.groupGap + root.clockMinimum + root.hostedWidth)
+        minimumWidth: Math.ceil(2 * root.m.sideMargin + root.leftWidth + 2 * root.m.groupGap + root.clockMinimum + root.hostedWidth),
+        // The narrowest output the essential layout fits (no clock, title,
+        // media, redundant shortcut or optional widget); below it the hosted
+        // island covers the workspaces, a physical limitation.
+        essentialMinimumWidth: root.essentialMinimumWidth,
+        essentialFits: root.screenWidth <= 0 || root.essentialMinimumWidth <= root.screenWidth
       },
       // Active native indicator buttons on this output and whether all of
       // them are inside it (criticalIndicatorCoverage is configuration only).

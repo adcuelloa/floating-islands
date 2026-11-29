@@ -205,9 +205,30 @@ resolution breakpoint. The preferred arrangement is
   hidden. Parity is partial for audio: while its shortcut is hidden, the
   Control Center keeps volume, mute, outputs and the audio panel, but the
   bar's wheel-to-change-volume and its permanent at-a-glance icon are
-  unavailable. This is accepted only as temporary responsive degradation
-  (owner approval pending). The shortcut is never removed, and it returns
+  unavailable. The owner accepts this only as temporary responsive
+  degradation (CC8.6.3.2). The shortcut is never removed, and it returns
   when there is room.
+- **Over-wide optional widgets** (`Layout.omissionOrder`,
+  `Layout.omissionStep`, owner-approved option C, CC8.6.3.2). When the
+  status island would not fit right of the launcher even with every
+  redundant shortcut hidden, optional hosted widgets give way one at a time
+  through the same `replacedIds` mechanism (mounted, registered, numbered,
+  monitoring kept; panels and hotkeys still open them). A widget the
+  Control Center still reaches (its panel under *All panels*) goes before
+  one it does not, then the widest, then the later one in the configured
+  order. The owner accepts that a widget with no other route is temporarily
+  not visible when that is what keeps the geometry safe. Never omitted: the
+  native indicators (the critical warnings, including passwordless sudo,
+  screen recording and remote session), the Control Center and Battery, and
+  nothing is omitted for the clock's sake. The decision uses the island's
+  settled width with each candidate presentation (`HostedIsland.settledWidth`),
+  so a pending relayout or a slot's transition cannot flip it. Omissions
+  stick until their own restore fits with `hysteresis` to spare; the last
+  omitted returns first. Each output decides for its own width, and nothing
+  is saved to the configuration. A held press on a widget that gives way is
+  withdrawn, and its tooltip is cleared. Only while the Control Center is
+  enabled: without it the native presentation is kept and an overflow is
+  only reported.
 - **Critical warnings** stay where the configuration puts them while they
   fit right of the launcher (see *Crowded output* below).
 
@@ -219,7 +240,7 @@ and Screen recording active, `tests/fixtures/native-indicators/tst_bar_layout.qm
 | 44 px | Clock shifted, whole; nothing hidden |
 | 80 px | Bluetooth hidden; clock shifted, whole |
 | 210 px | Bluetooth, Wi-Fi and audio hidden; the clock is hidden (below); workspaces and warnings intact |
-| 625 px | **Unresolved** (below): the status island is wider than the room right of the launcher (`hostedOverflow`). The warnings stay whole at the anchored edge, but the island covers the workspace targets |
+| 625 px | The utility gives way (no other route; `layout.omitted`). Bluetooth, Wi-Fi and audio return, the clock is shifted and whole, the status island is 236 px and all five workspace clicks reach their workspace. Before CC8.6.3.2 the island was drawn 771 px wide from x = −133 over the workspaces, and no workspace click reached its workspace |
 
 *The 210 px clock deficit is 42 px.* The time-only clock draws 92 px with
 this fixture's font, and the reservation is 93 px (1 px against text-metric
@@ -232,22 +253,17 @@ still 10 px short, so Battery keeps its place (and its low-charge warning)
 before the clock. Only the 210 px utility itself accounts for the
 shortfall.
 
-*Over-wide hosted widgets (owner decision).* When a non-critical hosted
-widget is wider than the output allows beside the workspaces, every
-remaining step would hide or reshape that widget. That is a new
-degradation policy, so it is not done without approval. The options:
+*No widget gives way for the clock.* The owner accepts losing the clock
+when its useful minimum cannot fit, and Battery keeps its priority (and its
+low-charge warning) over the clock under extreme pressure.
 
-| Option | What happens | Consequence |
-| --- | --- | --- |
-| A. Keep reporting (current) | `hostedOverflow`, `minimumWidth` | Workspace targets stay covered: not safe, only diagnosed |
-| B. Hide it only if it has another route | Drawn at zero width as `replacedIds` (mounted, numbered, monitoring kept) while its panel stays reachable (the Control Center's *All panels* links, its hotkey) | Covers panel widgets; a widget with no panel (or a third-party one with no route) still overflows (A) |
-| C. Hide any over-wide non-critical widget | As B, for any widget that alone does not fit beside the workspaces, the warnings, the Control Center and Battery | Always safe geometry; that widget's own presentation is unavailable until the room returns (reported in `geometry`) |
-
-Critical warnings, the Control Center, Battery and workspace navigation are
-never hidden by any option, and no option clips or scales a native widget.
-With the 625 px utility hidden, the fixture's status island would be about
-236 px with every shortcut back, and the time-only clock would fit with
-about 74 px to spare.
+*Essential minimum.* Below `layout.essentialMinimumWidth` even the essential
+layout (workspaces, warnings, Control Center, Battery) does not fit with
+every optional widget omitted: `essentialFits` is false, `hostedOverflow`
+true, and the status island covers part of the workspaces. That is a
+physical limitation, reported and not claimed safe. With the fixture's two
+warnings it is 379 logical px (300 px output, `test_essentialLayoutTooWide`).
+The warnings stay whole on the output either way.
 
 The practical minimum output width is reported per output as
 `layout.minimumWidth`. It is the side margins, the launcher, two group gaps,
@@ -257,8 +273,10 @@ hidden. On the 650 px output with two warnings and a 44 px utility it is
 
 `floating-islands geometry` reports, per output, `layout: { clock
 (centered | shifted | hidden), clockMaxWidth, titleShown, mediaShown,
-mediaFits, shortcutsHidden, hostedOverflow, hostedRoom, minimumWidth }` next
-to the islands' drawn boxes and hit areas.
+mediaFits, shortcutsHidden, omitted: [{ id, reason: "hostedOverflow",
+route: "controlCenterPanel" | "none" }], hostedOverflow, hostedRoom,
+minimumWidth, essentialMinimumWidth, essentialFits }` next to the islands'
+drawn boxes and hit areas.
 
 ## Platform and Control Center Constraints
 
@@ -431,9 +449,14 @@ only reads it again.
     This costs no probe. The native indicator sets `recording = exitCode ===
     0`, so a change to active confirms a recording. A change from active is
     a stop or a failed read, which its contract does not tell apart; the
-    tile then shows unknown until a read, unless its own explicit read
-    already established that nothing is recording.
-  - *Recurring monitoring:* none. No timer reads the recorder.
+    tile then shows unknown and reads `--status` once (CC8.6.3.2), unless
+    its own explicit read already established that nothing is recording.
+    That read joins one already pending (the click's or the post-stop read)
+    and starts none while an action runs; it is coalesced, bounded by the
+    status timeout and never retried. A confirmed stop restores the record
+    glyph; a failed read leaves the tile unknown.
+  - *Recurring monitoring:* none. No timer reads the recorder, and the
+    confirming read happens only on a native change from active.
 
   With the native indicator excluded (an explicit `items` list or `hosted`)
   or not hosted, only the explicit reads remain. The tile is correct when
@@ -458,30 +481,27 @@ only reads it again.
   - *Granted:* the native glyph and the warning tint; the name says *Disable
     passwordless sudo*, and a click runs the native indicator's own
     `--disable`, waiting for the native state.
-  - *Not reported active:* informative, naming *Setup › Security*. It never
-    grants.
-  - With no hosted native instance to read, it is unknown.
+  - *Not reported active:* the tile names *Setup › Security*, and a click
+    closes the Control Center and opens Omarchy's menu there
+    (`omarchy-menu summon setup.security`, owner-approved CC8.6.3.2). The
+    menu's *Passwordless Sudo* entry runs `omarchy-sudo-passwordless` in
+    Omarchy's floating terminal, with its own confirmation and password.
+    The tile never grants and runs no privilege command.
+  - With no hosted native instance to read, it is unknown and offers nothing.
   - Upstream limitation: the native indicator sets `granted = exitCode === 0`
     and its widget reports only active indicators, so a failed read and "not
     granted" look the same. The tile therefore never claims sudo is off: it
     says *Not reported active*. Telling them apart would need a probe of its
     own (each `--active` run is a hardened script and sudo call that can
     log; Omarchy avoids extra probes) or a native status contract.
-  - *Proposed (owner approval):* the inactive tile could open the native
-    flow with `omarchy menu summon setup.security`. That is Omarchy's
-    documented menu route: it opens the Omarchy menu at *Setup › Security*,
-    where *Passwordless Sudo* runs `omarchy-sudo-passwordless` in Omarchy's
-    floating terminal, with its own confirmation and password. The Control
-    Center would close first (the menu is its own focused surface). Nothing
-    is granted by the tile. Not enabled.
 - **Reminder.** A failed read is unknown, not an empty queue. A click then
   reads again instead of opening the creator.
 
 The bar keeps its own active warnings and native actions. The tiles add
 none of them and replace none. The provisional `ControlCenterIndicators`
-header strip and its `IndicatorsAdapter` were removed (CC8.6.3.1). They
-were constructed disabled, no setting could enable them, and the tiles
-cover what they would have shown.
+header strip and its `IndicatorsAdapter` were removed (CC8.6.3.1; the owner
+accepted the removal in CC8.6.3.2). They were constructed disabled, no
+setting could enable them, and the tiles cover what they would have shown.
 
 **One native instance per indicator.** Each configured indicator entry is
 hosted as one native `omarchy.indicators` instance per indicator, through
@@ -528,8 +548,9 @@ Each extra is a read-only `omarchy-reminder show --json`. Turning the
 Control Center off returns an unconfigured instance to the native defaults,
 which is the inventory it builds first anyway: 3 starts, no extra. Turning it
 on mounts the split presentation: 7 starts. The split presentation's three
-extra reminder reads per output are a recorded owner-decision item, kept for
-independent buttons rather than changing native internals. The slots it
+extra read-only reminder reads per output are accepted by the owner
+(CC8.6.3.2), kept for independent buttons rather than changing native
+internals. The slots it
 removes no longer reconfigure on their way out. Before this fix they
 received empty settings for an instant and probed the whole default
 inventory.

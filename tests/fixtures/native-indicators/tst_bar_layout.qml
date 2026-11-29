@@ -28,6 +28,9 @@ Item {
   // The width of a hosted utility next to the indicators (CC8.6.2 findings).
   property real utilityWidth: 44
   property int utilityClicks: 0
+  // A second optional widget, with its own panel (an All panels route).
+  property real panelWidth: 120
+  property int panelClicks: 0
 
   Theme { id: testTheme }
 
@@ -179,6 +182,21 @@ Item {
     }
   }
 
+  // A hosted widget with a panel of its own (open/close/opened): the
+  // Control Center lists it under All panels.
+  Component {
+    id: panelUtilityComponent
+    Item {
+      property bool opened: false
+      function open() { opened = true }
+      function close() { opened = false }
+      implicitWidth: scene.panelWidth
+      implicitHeight: 32
+      Text { anchors.centerIn: parent; text: "▤▤▤"; color: testTheme.foreground }
+      MouseArea { anchors.fill: parent; onClicked: scene.panelClicks++ }
+    }
+  }
+
   component StatusGlyph: Item {
     property string glyph: ""
     implicitWidth: testTheme.m.statusSlot
@@ -202,6 +220,7 @@ Item {
     property var widgets: ({
       "omarchy.indicators": { component: nativeComponent, metadata: { firstParty: true } },
       "fixture.utility": { component: utilityComponent },
+      "fixture.panel": { component: panelUtilityComponent, metadata: { displayName: "Panel utility" } },
       "omarchy.bluetooth": { component: bluetoothComponent },
       "omarchy.network": { component: networkComponent },
       "omarchy.audio": { component: audioComponent, metadata: { category: "Audio" } },
@@ -323,8 +342,9 @@ Item {
           process.stdout.text = status === 0 ? '{"count":0,"tooltip":""}' : ""
           process.stdout.streamFinished()
         }
-        process.running = false
+        // As Quickshell reports a finished process: exited, then stopped.
         process.exited(status, 0)
+        process.running = false
       }
     }
 
@@ -410,6 +430,9 @@ Item {
       bar.settings = scene.defaultSettings
       scene.utilityWidth = 44
       scene.utilityClicks = 0
+      scene.panelWidth = 120
+      scene.panelClicks = 0
+      bar.controlCenterLinks = []
       bar.launcherClicks = 0
       bar.tooltipTarget = null
       bar.tooltip = ""
@@ -507,9 +530,10 @@ Item {
     // a hosted utility of each reported width. The time alone needs about
     // 92 px with this fixture's font, so at 80 px one shortcut gives way and
     // the whole clock shifts (the candidate elided it to 54 px under the
-    // hosted island). At 210 px every redundant
-    // shortcut is hidden and the time-only clock is still 3 px short of
-    // room: it is hidden (reported) rather than drawn over the workspaces.
+    // hosted island). At 210 px every redundant shortcut is hidden and the
+    // time-only clock is still 42 px short of room (test_clockDeficitMeasured):
+    // it is hidden (reported) rather than drawn over the workspaces. No
+    // optional widget gives way for the clock's sake.
     function test_constrainedWidths_data() {
       return [
         { tag: "44", width: 44, clock: "shifted", hidden: [] },
@@ -531,6 +555,7 @@ Item {
       compare(d.layout.clock, data.clock, "clock placement")
       compare(d.layout.shortcutsHidden, data.hidden, "redundant shortcuts hidden")
       compare(d.layout.hostedOverflow, false)
+      compare(d.layout.omitted, [], "the utility fits beside the workspaces: drawn")
       if (data.clock !== "hidden") assertClicks(result, "utility " + data.width)
       else {
         compare(result.clock, null, "a hidden clock takes no click")
@@ -575,24 +600,227 @@ Item {
       compare(layout.describe().layout.clock, "hidden")
     }
 
-    // The 625 px utility: wider than the output allows beside the
-    // workspaces even with every redundant shortcut hidden. A physical
-    // limitation, reported as such; the warnings stay next to the anchored
-    // edge, drawn whole on the output.
-    function test_extremeUtilityReported() {
+    // ------------------------------------------- over-wide hosted widgets
+
+    function slotState(key) {
+      for (const d of layout.hostedIsland.describeSlots()) if (d && d.key === key) return d
+      return null
+    }
+    function loads() { return layout.hostedIsland.describeSlots().map(function(d) { return d ? d.key + ":" + d.loads : "" }) }
+    function omittedIds(target) { return (target || layout).describe().layout.omitted.map(function(o) { return o.id }) }
+    // The settled-width simulation agrees with the island as laid out.
+    function assertSettledWidth(label) {
+      const island = layout.hostedIsland
+      tryVerify(function() { return Math.abs(island.settledWidth(island.replacedIds) - island.implicitWidth) <= 0.5 }, 2000,
+        label + ": settled width " + island.settledWidth(island.replacedIds) + " against the laid-out " + island.implicitWidth)
+    }
+    // Wait for the change to be chosen, then for the rows to lay it out.
+    function settleOn(condition, label) {
+      tryVerify(condition, 2000, label)
+      wait(100)
+    }
+
+    // CC8.6.3.2: the 625 px utility, wider than the 650 px output allows
+    // beside the workspaces. Before, it was reported and drawn over them;
+    // now it gives way (mounted, registered, monitored, in its order and
+    // numbering), the redundant shortcuts and the clock return, and it is
+    // drawn again, working, once there is room.
+    function test_overWideUtilityOmitted() {
+      activate(true, true, false)
+      for (const id of ["PasswordlessSudo", "ScreenRecording"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      const instance = hosting.itemsFor("fixture.utility")[0]
+      const loadsBefore = loads()
+      const keysBefore = hostedKeys()
+      const numbersBefore = hosting.panelIds(true)
+      ProcessTrap.clear()
+      scene.utilityWidth = 625
+      settleOn(function() { return omittedIds().length === 1 }, "the utility gives way")
+      const d = assertHealthy("625 omitted")
+      console.log("cc8632-layout utility=625 omitted " + JSON.stringify(d.layout) + " indicators=" + JSON.stringify(d.indicators))
+      compare(d.layout.omitted, [{ id: "fixture.utility", reason: "hostedOverflow", route: "none" }])
+      compare(d.layout.hostedOverflow, false, "the hosted island fits beside the workspaces")
+      verify(d.layout.essentialFits)
+      compare([d.indicators.shown, d.indicators.complete, d.indicators.offscreen], [2, 2, 0], "both warnings drawn whole")
+      compare(d.layout.shortcutsHidden, [], "the redundant shortcuts return")
+      verify(d.layout.clock !== "hidden", "the clock returns")
+      assertSettledWidth("625 omitted")
+      wait(50)
+      save("cc8632-utility-625-omitted-650-synthetic")
+      const result = survey()
+      console.log("cc8632-survey utility=625 omitted " + JSON.stringify(result))
+      assertClicks(result, "625 omitted")
+      verify(hosting.itemsFor("fixture.utility")[0] === instance, "the same instance, still registered")
+      compare(loads(), loadsBefore, "nothing reloaded")
+      compare(hostedKeys(), keysBefore, "the configured order")
+      compare(hosting.panelIds(true), numbersBefore, "the numbering")
+      verify(slotState("fixture.utility").replaced, "drawn at zero width, not removed")
+      compare(ProcessTrap.commands, [], "no probe and no command: native monitoring is not recreated")
+      compare(scene.utilityClicks, 0)
+
+      // Room again: drawn and working.
+      scene.outputWidth = 1400
+      settleOn(function() { return omittedIds().length === 0 }, "restored with room")
+      const r = assertHealthy("restored at 1400")
+      compare(r.layout.hostedOverflow, false)
+      verify(!slotState("fixture.utility").replaced)
+      assertSettledWidth("restored")
+      wait(50)
+      save("cc8632-utility-625-restored-1400-synthetic")
+      const u = rectOf(instance)
+      verify(u.width >= 624, "drawn whole: " + JSON.stringify(u))
+      mouseClick(output, u.x + u.width / 2, u.y + u.height / 2)
+      compare(scene.utilityClicks, 1, "the restored utility takes its click")
+      compare(actions(), [], "and nothing else runs")
+
+      // Narrow again: the same omission, predictably.
+      scene.outputWidth = 650
+      settleOn(function() { return omittedIds().length === 1 })
+      assertHealthy("650 again")
+      // The utility itself narrows: drawn again on the narrow output.
+      scene.utilityWidth = 44
+      settleOn(function() { return omittedIds().length === 0 }, "restored when it fits")
+      assertHealthy("44 at 650")
+      wait(50)
+      save("cc8632-utility-44-restored-650-synthetic")
+      compare(loads(), loadsBefore, "nothing reloaded through omission and restoration")
+      compare(ProcessTrap.commands, [], "no probe through omission and restoration")
+    }
+
+    // A widget the Control Center still reaches (its panel under All
+    // panels) gives way before one it does not; omitted, its panel and
+    // hotkey still open it. Two wide widgets compete: both give way, and
+    // the last omitted returns first.
+    function test_routePreferredAndCompeting() {
+      bar.controlCenterLinks = [{ id: "fixture.panel", name: "Panel utility" }]
+      bar.hostedPresentation = scene.presentation.concat([{ id: "fixture.panel" }])
+      tryVerify(function() { return hosting.itemsFor("fixture.panel").length === 1 })
+      activate(true, true, false)
+      for (const id of ["PasswordlessSudo", "ScreenRecording"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
+      const keysBefore = hostedKeys()
+      const loadsBefore = loads()
+      scene.utilityWidth = 150
+      scene.panelWidth = 150
+      wait(100)
+      let d = assertHealthy("150 + 150")
+      console.log("cc8632-route " + JSON.stringify(d.layout))
+      compare(d.layout.omitted, [{ id: "fixture.panel", reason: "hostedOverflow", route: "controlCenterPanel" }], "the widget with a route first")
+      verify(!slotState("fixture.utility").replaced, "the one without a route stays")
+      save("cc8632-route-preferred-650-synthetic")
+      const panel = hosting.panelItemFor("fixture.panel")
+      verify(panel !== null, "still a panel the hotkeys and All panels reach")
+      verify(hosting.panelIds(false).indexOf("fixture.panel") !== -1, "listed under All panels")
+      panel.open()
+      verify(panel.opened, "its panel opens while it is omitted")
+      panel.close()
+
+      // Both wide: both give way, route first.
+      scene.utilityWidth = 400
+      scene.panelWidth = 400
+      settleOn(function() { return omittedIds().length === 2 })
+      d = assertHealthy("400 + 400")
+      compare(omittedIds(), ["fixture.panel", "fixture.utility"])
+      save("cc8632-competing-both-omitted-650-synthetic")
+
+      // Widening: the last omitted returns first, then the other; order
+      // and instances kept.
+      const restored = []
+      for (let w = 700; w <= 1700; w += 50) {
+        scene.outputWidth = w
+        wait(40)
+        assertHealthy("competing at " + w)
+        const ids = omittedIds()
+        if (restored.length === 0 && ids.length === 1) restored.push(w + ":" + ids.join(","))
+        if (ids.length === 0) { restored.push(w + ":none"); break }
+      }
+      console.log("cc8632-competing-restore " + JSON.stringify(restored))
+      compare(restored.length, 2, "one at a time: " + JSON.stringify(restored))
+      verify(restored[0].indexOf(":fixture.panel") > 0, "the utility (omitted last) returned first: " + restored[0])
+      compare(hostedKeys(), keysBefore)
+      compare(loads(), loadsBefore)
+
+      // Without routes the widest gives way.
+      bar.controlCenterLinks = []
+      scene.outputWidth = 650
+      scene.utilityWidth = 220
+      scene.panelWidth = 150
+      wait(150)
+      compare(omittedIds(), ["fixture.utility"], "no route: the widest first")
+      assertHealthy("no routes")
+    }
+
+    // A press held on the utility when it gives way: withdrawn, its tooltip
+    // gone, nothing runs on release. A press held on a warning when the
+    // utility returns and moves it: withdrawn too.
+    function test_heldPressDuringOmissionAndRestoration() {
+      activate(true, false, false)
+      tryCompare(dyn("ScreenRecording"), "activeIndicatorIds", ["ScreenRecording"])
+      scene.utilityWidth = 200
+      wait(100)
+      compare(omittedIds(), [])
+      const instance = hosting.itemsFor("fixture.utility")[0]
+      const u = rectOf(instance)
+      const at = { x: u.x + u.width / 2, y: u.y + u.height / 2 }
+      mouseMove(output, at.x, at.y)
+      bar.showTooltip(instance, "Synthetic utility")
+      mousePress(output, at.x, at.y)
+      scene.utilityWidth = 625
+      settleOn(function() { return omittedIds().length === 1 })
+      compare(bar.tooltip, "", "the omitted widget's tooltip is gone")
+      tryVerify(function() { return slotState("fixture.utility").pressWithdrawn }, 2000, "the held press is withdrawn")
+      mouseRelease(output, at.x, at.y)
+      wait(50)
+      compare(scene.utilityClicks, 0, "the omitted widget acted on release")
+      compare(actions(), [], "nothing else took the press")
+
+      wait(50)
+      const recording = activeButton(dyn("ScreenRecording"), "ScreenRecording")
+      const p = recording.mapToItem(output, recording.width / 2, recording.height / 2)
+      mouseMove(output, p.x, p.y)
+      tryCompare(bar, "tooltip", "bar.stopRecording")
+      mousePress(output, p.x, p.y)
+      scene.utilityWidth = 44
+      settleOn(function() { return omittedIds().length === 0 })
+      wait(100)
+      const moved = recording.mapToItem(output, recording.width / 2, recording.height / 2)
+      console.log("cc8632-held-restore " + JSON.stringify({ from: p.x, to: moved.x }))
+      mouseRelease(output, p.x, p.y)
+      wait(50)
+      compare(actions(), [], "an obsolete release ran a native command")
+      compare(scene.utilityClicks, 0, "the restored widget took a press it never had")
+      verify(bar.tooltip !== "bar.stopRecording" || Math.abs(moved.x - p.x) < 0.5, "no stale tooltip after relocation")
+    }
+
+    // Narrower than the essential layout: with every optional widget
+    // omitted the workspaces, warnings, Control Center and Battery still
+    // do not fit. Reported with the practical minimum width, never claimed
+    // safe; at that minimum it fits.
+    function test_essentialLayoutTooWide() {
       activate(true, true, false)
       for (const id of ["PasswordlessSudo", "ScreenRecording"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
       scene.utilityWidth = 625
-      wait(150)
-      waitForRendering(output)
-      save("cc862-utility-625-synthetic")
+      scene.outputWidth = 300
+      wait(300)
       const d = layout.describe()
-      console.log("cc862-layout utility=625 " + JSON.stringify(d.layout) + " indicators=" + JSON.stringify(d.indicators))
-      compare(d.layout.hostedOverflow, true, "reported as a limitation")
-      compare(d.layout.clock, "hidden")
-      compare(d.indicators.placement, "trailing")
-      compare([d.indicators.shown, d.indicators.complete, d.indicators.offscreen], [2, 2, 0])
-      verify(d.layout.minimumWidth > output.width, "minimum width " + d.layout.minimumWidth)
+      console.log("cc8632-essential width=300 " + JSON.stringify(d.layout) + " islands=" + JSON.stringify(d.islands) + " indicators=" + JSON.stringify(d.indicators))
+      compare(omittedIds(), ["fixture.utility"])
+      compare(d.layout.essentialFits, false, "reported as a physical limitation")
+      compare(d.layout.hostedOverflow, true)
+      verify(d.layout.essentialMinimumWidth > 300, "practical minimum " + d.layout.essentialMinimumWidth)
+      fuzzyCompare(d.layout.essentialMinimumWidth, Math.ceil(2 * testTheme.m.sideMargin + d.islands.launcher.width + testTheme.m.groupGap + d.islands.hosted.width), 1, "the minimum is what the essential layout draws")
+      compare([d.indicators.complete, d.indicators.offscreen], [2, 0], "the warnings stay whole on the output")
+      wait(50)
+      save("cc8632-essential-too-wide-300-synthetic")
+      scene.outputWidth = d.layout.essentialMinimumWidth
+      wait(150)
+      const at = assertHealthy("at the essential minimum")
+      compare(at.layout.hostedOverflow, false)
+      verify(at.layout.essentialFits)
+      const result = survey()
+      for (const w of result.workspaces) {
+        compare(w.actions, [], "minimum: the workspace click at " + w.x + " ran a native command")
+        verify(w.reached, "minimum: the workspace click at " + w.x + " reaches its workspace")
+      }
+      save("cc8632-essential-minimum-" + d.layout.essentialMinimumWidth + "-synthetic")
     }
 
     // CC8.6.2: press Recording, grow the adjacent utility with the pointer
@@ -774,21 +1002,32 @@ Item {
       settle(false, false)
       tryCompare(dyn("ScreenRecording"), "implicitWidth", 0)
       // The native change from active is a stop or a failed read: unknown,
-      // and a click only reads.
+      // and the tile asks the recorder once. A click meanwhile only joins
+      // that read.
       tryCompare(recordingTile, "action", "refresh")
-      ProcessTrap.clear()
+      tryVerify(function() { return ProcessTrap.log.some(function(p) { return p.running && p.command[0] === "omarchy-capture-screenrecording" && p.command[1] === "--status" }) })
+      const before = statusProbes()
       mouseClick(recordingTile)
-      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]])
+      compare(statusProbes(), before, "coalesced: no second read")
       answerQuick(1)
-      compare(ProcessTrap.commands.length, 1, "no action from an unknown tile")
       tryCompare(recordingTile, "action", "start")
+      compare(statusProbes(), before, "no action and no further read from an unknown tile")
+      compare(Commons.Util.ran, ["omarchy-capture-screenrecording --stop-recording"], "only the bar's own stop ran")
+      save("cc8632-cc-recording-stopped-externally-synthetic", ccPreview)
     }
 
     // Remote session and passwordless sudo: the tiles and the bar warnings
     // show the same native state.
     function test_securityTilesFollowTheBar() {
       compare(sudoTile.status, "off")
-      compare(sudoTile.action, "none", "never a quick grant")
+      compare(sudoTile.action, "setup", "never a quick grant: the native Setup › Security menu")
+      // Not reported active: the tile opens only Omarchy's own menu.
+      ProcessTrap.clear()
+      Quickshell.detached = []
+      mouseClick(sudoTile)
+      compare(Quickshell.detached, [["omarchy-menu", "summon", "setup.security"]])
+      compare(ProcessTrap.commands, [], "no privilege command from the tile")
+      Quickshell.detached = []
       remoteProxy.peers = ["peer-a"]
       activate(false, true, true)
       for (const id of ["PasswordlessSudo", "RemoteSession"]) tryCompare(dyn(id), "activeIndicatorIds", [id])
@@ -801,6 +1040,7 @@ Item {
       ProcessTrap.clear()
       mouseClick(sudoTile)
       compare(ProcessTrap.commands, [["omarchy-sudo-passwordless", "--disable"]])
+      compare(Quickshell.detached, [], "active: the native revoke only")
       const revoke = ProcessTrap.lastOf("omarchy-sudo-passwordless")
       revoke.running = false
       revoke.exited(0, 0)
@@ -941,6 +1181,15 @@ Item {
       compare(wideD.layout.clock, "centered")
       compare(wideD.indicators.complete, 2)
       compare(narrowD.indicators.complete, 2)
+      // The 625 px utility: each output decides for its own width.
+      scene.utilityWidth = 625
+      settleOn(function() { return omittedIds().length === 1 })
+      wait(100)
+      compare(omittedIds(), ["fixture.utility"], "the narrow output omits it")
+      compare(omittedIds(wide.layout), [], "the wide one draws it")
+      verify(wide.layout.hostedIsland.slotFor("fixture.utility").implicitWidth >= 625, "drawn whole there")
+      save("cc8632-two-outputs-narrow-synthetic")
+      save("cc8632-two-outputs-wide-synthetic", wide)
     }
 
     // Fractional scaling: Omarchy's 1.25 spacing scale (the metrics grow),
@@ -957,6 +1206,16 @@ Item {
         if (w === 650) save("cc862-scale-1.25-650-synthetic")
         console.log("cc862-scaled " + w + " " + JSON.stringify(d.layout))
       }
+      scene.utilityWidth = 625
+      settleOn(function() { return omittedIds().length === 1 })
+      const d = assertHealthy("scale 1.25, 625 utility")
+      compare(d.layout.hostedOverflow, false)
+      compare(d.indicators.complete, 2)
+      assertSettledWidth("scale 1.25")
+      save("cc8632-scale-1.25-650-utility-625-omitted-synthetic")
+      scene.outputWidth = 1700
+      settleOn(function() { return omittedIds().length === 0 })
+      assertHealthy("scale 1.25 restored")
       Commons.Style.spacing.scale = 1
     }
 
@@ -980,11 +1239,21 @@ Item {
         compare(d.indicators.placement, "native")
       }
       save("cc862-cc-disabled-650-synthetic")
+      // Without the Control Center the native presentation is kept: no
+      // widget is omitted, the overflow is reported.
+      scene.utilityWidth = 625
+      wait(150)
+      const off = layout.describe()
+      compare(off.layout.omitted, [], "no omission without the Control Center")
+      compare(off.layout.hostedOverflow, true, "reported")
+      compare(off.indicators.placement, "native")
+      save("cc8632-cc-disabled-650-utility-625-synthetic")
       bar.replacedHostedIds = ["omarchy.monitor"]
     }
 
     // An explicit hosted order whose warnings already fit is kept, even
-    // when a wide utility ahead of them does not fit beside the workspaces.
+    // when a wide utility ahead of them does not fit beside the workspaces:
+    // the utility gives way in place, the order of the slots is unchanged.
     function test_explicitOrderKeptWhenWarningsFit() {
       const settings = JSON.parse(JSON.stringify(scene.defaultSettings))
       settings.hosted = ["fixture.utility", "omarchy.indicators", "omarchy.bluetooth"]
@@ -999,7 +1268,8 @@ Item {
       scene.utilityWidth = 560
       wait(150)
       const d = layout.describe()
-      compare(d.layout.hostedOverflow, true, "the utility does not fit")
+      compare(d.layout.omitted.map(function(o) { return o.id }), ["fixture.utility"], "the utility does not fit: it gives way")
+      compare(d.layout.hostedOverflow, false)
       compare(d.indicators.placement, "leading", "the configured order is kept: its warning fits")
       compare([d.indicators.complete, d.indicators.offscreen], [1, 0])
       const keys = hostedKeys()

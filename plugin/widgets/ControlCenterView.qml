@@ -693,6 +693,7 @@ FocusScope {
                     : (root.services[modelData.key] || null)
                   confirmTimeout: root.confirmTimeout
                   keyboardShown: root.keyboardShown
+                  onHandedOver: root.closeRequested()
                   onHoveredChanged: {
                     if (hovered) {
                       root.hoveredTile = tileItem

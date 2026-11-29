@@ -134,15 +134,21 @@ native shell:
   hides rather than overlap. Make room by hiding only shortcuts whose
   function an existing Control Center control already offers, through
   `replacedIds` (mounted, numbered, native monitoring intact), with
-  hysteresis. Never hide critical warnings, Battery, the tray or arbitrary
-  plugins, and never resolve a collision by z-order, opacity or masks;
-  report what cannot fit (`hostedOverflow`, `minimumWidth`).
+  hysteresis. If the status island would still cover the workspaces,
+  optional hosted widgets give way the same way, one at a time (a widget
+  the Control Center still reaches first, then the widest; decided on
+  settled widths, sticky until their own restore fits, per output, never
+  saved). Never hide critical warnings, the Control Center or Battery, never
+  hide a widget for the clock's sake, and never resolve a collision by
+  z-order, opacity, masks, clipping or scaling; report what cannot fit
+  (`omitted`, `hostedOverflow`, `essentialMinimumWidth`, `essentialFits`).
 - **Pointer safety under layout change**: A held press must not act after
   its target moved away from the pointer (cancel by disabling the widget
   until release; never synthetic events or masks). Diagnostics report mapped,
   scaled drawn and hit bounds and transition state, not nominal slot widths.
 - **Reactive controls**: A stateful tile shows authoritative native state and
-  the action a click takes now (Record vs Stop, revoke only for sudo). State
+  the action a click takes now (Record vs Stop; for sudo, revoke while
+  active, else only the native Setup › Security menu). State
   not read from its authority is unknown (muted ring), never off, and gets no
   guessed action. Prefer following the native indicators' own state to a new
   probe. A tile with no native action is informative (static text role, no

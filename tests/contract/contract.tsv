@@ -122,6 +122,8 @@ indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly propert
 indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property real alongStart: root.fixedAtStart ? 0 : -reach	the idle reveal zone reaches outside the widget; the hosted slot clips it to zero width with the Control Center
 indicators	$OMARCHY/shell/plugins/panels/audio/manifest.json	F?	"category": "Audio"	the audio group in the Control Center bar order is found by registry category
 indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	F?	"setup.security.passwordless-sudo": {"icon":"󰟵","label":"Passwordless Sudo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless"}	with the Control Center, the native menu is the graphical grant route while no indicator is active
+indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	E?	"setup\.security": \{"icon":"[^"]*","label":"Security"\}	the inactive Passwordless Sudo tile opens the native menu at Setup › Security
+indicators	$OMARCHY/bin/omarchy-menu	F?	exec omarchy-shell shell summon omarchy.menu "$(menu_payload "$route")"	omarchy-menu summon <route> opens the native menu at a route (the inactive Passwordless Sudo tile)
 indicators	$OMARCHY/shell/plugins/bar/indicators/ScreenRecording.qml	F?	activeText: "󰻂"	the Control Center Screen Recording tile draws the same native glyph (Icons.screenRecord)
 indicators	$OMARCHY/shell/plugins/bar/indicators/Reminder.qml	F?	activeText: "󰢌"	the Control Center Reminder tile draws the same native glyph (Icons.reminder)
 indicators	$OMARCHY/shell/plugins/bar/indicators/RemoteSession.qml	F?	activeText: "󰢹"	the Control Center Remote Session tile draws the same native glyph (Icons.remoteSession)

@@ -78,12 +78,25 @@ prototype, and why.
   centred while it can be and shifted whole when it cannot, compacting
   through its existing `maximumWidth`; it is hidden rather than drawn over a
   neighbour. Tiers weigh only the fixed islands, so either flexible island
-  can hide before the other. The only presentation hidden to make room is
-  the set of status shortcuts the Control Center already covers (Displays,
-  Bluetooth, Wi-Fi, stock audio), through the existing `replacedIds`, so the
+  can hide before the other. To make room for the clock, only the status
+  shortcuts the Control Center already covers (Displays, Bluetooth, Wi-Fi,
+  stock audio) are hidden, through the existing `replacedIds`, so the
   widgets stay mounted and numbered. No generic layout engine or overflow
-  menu; Battery and arbitrary hosted widgets are not hidden, and both are
-  owner decisions (COMPATIBILITY.md, Responsive layout).
+  menu.
+- **Over-wide optional widgets give way (CC8.6.3.2, owner-approved option
+  C).** When the status island would cover the workspaces even with those
+  shortcuts hidden, optional hosted widgets are omitted through the same
+  `replacedIds`, one at a time: one the Control Center still reaches
+  (*All panels*) first, then the widest. Critical warnings, the Control
+  Center and Battery are never omitted, and nothing is omitted for the
+  clock. Decisions use the settled width of each candidate presentation,
+  stick until their own restore fits with hysteresis, are per output and
+  are never saved. Below the essential minimum the overlap is reported as a
+  physical limitation. Owner decisions recorded with it: Audio's partial
+  parity only as temporary degradation; Battery before the clock; the clock
+  may be lost when its minimum cannot fit; the three extra read-only
+  Reminder reads per output at mount; the removal of the unused indicator
+  strip.
 - **Held presses never act after relocation.** The native buttons decide a
   click from a hover state that only pointer motion updates. A hosted slot
   whose drawn box moves away from a held pointer disables its widget until
@@ -95,7 +108,10 @@ prototype, and why.
   Omarchy's helpers refresh on every change, instead of probing again;
   Remote Session reads the native service. An unread state is unknown,
   never off. The action follows the observed state: Stop while recording,
-  revoke only for sudo. A state the native contract cannot establish
-  (sudo or a remote session not reported active, a native recording change
-  from active) is never shown as off. The unused `ControlCenterIndicators`
+  revoke only for sudo, and while sudo is not reported active the
+  owner-approved native Setup › Security menu (`omarchy-menu summon
+  setup.security`; the tile never grants). A state the native contract
+  cannot establish (sudo or a remote session not reported active, a native
+  recording change from active) is never shown as off; a native recording
+  change from active is settled by one coalesced `--status` read. The unused `ControlCenterIndicators`
   header strip and its adapter were removed, since the tiles cover it.

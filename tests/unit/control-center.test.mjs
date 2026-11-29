@@ -68,7 +68,7 @@ test("a tile's action follows its observed state and never guesses", () => {
   assert.equal(CC.tileAction("reminder", rec(false, false)), "refresh", "a failed read is not an empty queue");
   assert.equal(CC.tileAction("remoteSession", rec(true, true)), "none", "no native disconnect");
   assert.equal(CC.tileAction("passwordlessSudo", rec(true, true)), "revoke");
-  assert.equal(CC.tileAction("passwordlessSudo", rec(false, true)), "none", "never a quick grant");
+  assert.equal(CC.tileAction("passwordlessSudo", rec(false, true)), "setup", "never a quick grant: the native Setup › Security menu");
   assert.equal(CC.tileAction("passwordlessSudo", rec(true, false)), "none");
   assert.equal(CC.tileAction("nightlight", { available: true }), "toggle");
   assert.equal(CC.tileAction("displays", { available: true }), "open");

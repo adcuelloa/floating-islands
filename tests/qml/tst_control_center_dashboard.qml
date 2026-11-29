@@ -149,6 +149,30 @@ Item {
   SignalSpy { id: closeSpy; target: view; signalName: "closeRequested" }
   SignalSpy { id: panelSpy; target: view; signalName: "panelRequested" }
 
+  // A dashboard whose Passwordless Sudo is not reported active: its tile
+  // opens the native Setup › Security menu (the fake counts it) and the
+  // Control Center closes for it.
+  QtObject {
+    id: sudoNotActive
+    readonly property bool available: true
+    readonly property bool known: true
+    readonly property bool enabled: false
+    readonly property bool busy: false
+    readonly property bool error: false
+    property int setups: 0
+    function activate() { setups++; return true }
+  }
+  Component {
+    id: sudoViewComponent
+    ControlCenterView {
+      width: 352
+      theme: testTheme
+      strings: testStrings
+      services: ({ passwordlessSudo: sudoNotActive })
+    }
+  }
+  Component { id: closeSpyComponent; SignalSpy { signalName: "closeRequested" } }
+
   TestCase {
     name: "ControlCenterDashboard"
     when: windowShown
@@ -193,6 +217,23 @@ Item {
       walk(view)
       return hit
     }
+    function test_sudoSetupClosesTheControlCenter() {
+      const other = createTemporaryObject(sudoViewComponent, scene)
+      const spy = createTemporaryObject(closeSpyComponent, scene, { target: other })
+      wait(50)
+      let sudo = null
+      function walk(item) {
+        if (item.key === "passwordlessSudo" && typeof item.activate === "function") sudo = sudo || item
+        for (let i = 0; i < item.children.length; i++) walk(item.children[i])
+      }
+      walk(other)
+      verify(sudo !== null)
+      compare(sudo.action, "setup")
+      sudo.activate()
+      compare(sudoNotActive.setups, 1, "the native menu route ran once")
+      compare(spy.count, 1, "the Control Center closes for the native menu")
+    }
+
     function focused() {
       var list = view.controls()
       for (var i = 0; i < list.length; i++) if (list[i].activeFocus) return list[i]

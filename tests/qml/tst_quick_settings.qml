@@ -99,8 +99,11 @@ Item {
   // Authoritative status, the action the tile offers, and its native route.
   // Synthetic states only: every command is trapped (ProcessTrap).
   TestCase {
+    id: test
     name: "QuickSettingsRecording"
     when: windowShown
+
+    Component { id: handoverSpy; SignalSpy {} }
 
     function glyphOf(t) {
       for (const c of [t].concat(t.children)) {
@@ -253,23 +256,85 @@ Item {
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
       wait(0)
       compare(tile.status, "unknown", "a hosted indicator's first value proves nothing")
+      compare(ProcessTrap.commands, [], "nor does it start a read")
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({ ScreenRecording: true }) })
       wait(0)
       compare(tile.action, "stop")
+      compare(ProcessTrap.commands, [], "a change to active confirms itself: no read")
       // From active: a stop or a failed native read; the native contract
-      // does not tell them apart, so the tile does not claim "not recording".
+      // does not tell them apart, so the tile does not claim "not recording"
+      // and reads once, coalesced, to settle it.
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
+      compare(tile.status, "unknown")
+      compare(tile.action, "refresh")
+      wait(0)
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]], "one authoritative read")
+      // A click meanwhile joins that read rather than starting another.
+      tile.activate()
+      wait(0)
+      compare(ProcessTrap.commands.length, 1, "coalesced with the pending read")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(tile.status, "off", "a confirmed external stop")
+      compare(tile.action, "start", "the record glyph is back")
+      compare(glyphOf(tile).text.codePointAt(0), 0xf0ec2, "the native record glyph")
+      // A later native change from active after that read does not unsettle
+      // it, and reads nothing more.
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({ ScreenRecording: true }) })
+      wait(0)
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
       wait(0)
       compare(tile.status, "unknown")
-      compare(tile.action, "refresh")
-      compare(ProcessTrap.commands, [], "no probe of its own")
-      // An explicit read establishes it; a later native change from active
-      // after that read does not unsettle it.
-      tile.activate()
-      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"]], "only a read")
       ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
       wait(0)
       compare(tile.action, "start")
+      wait(300)
+      compare(commands("omarchy-capture-screenrecording").length, 2, "one read per transition, no retries")
+    }
+
+    // The confirming read fails: the tile stays unknown and nothing retries.
+    function test_failedConfirmationStaysUnknown() {
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
+      wait(0)
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({ ScreenRecording: true }) })
+      wait(0)
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 1)
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(2)
+      wait(0)
+      compare(tile.status, "failed")
+      compare(adapter.screenRecording.known, false, "unconfirmed: unknown, never off")
+      wait(1000)
+      compare(commands("omarchy-capture-screenrecording").length, 1, "no retry")
+    }
+
+    // A stop from the tile: its own post-action read settles the state, and
+    // the native change that the stop broadcasts reads nothing more.
+    function test_stopReadsOnceOnly() {
+      read(0)
+      compare(tile.action, "stop")
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
+      wait(0)
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({ ScreenRecording: true }) })
+      wait(0)
+      ProcessTrap.clear()
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(0)
+      compare(ProcessTrap.commands, [["omarchy-capture-screenrecording", "--status"], ["omarchy-capture-screenrecording", "--stop-recording"]])
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(0)
+      // The native indicator's own probe reports the stop before or after
+      // the tile's read; either way one read follows the stop.
+      adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 3, "a single read after the stop")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(tile.action, "start")
+      wait(300)
+      compare(commands("omarchy-capture-screenrecording").length, 3)
     }
 
     // The native Screen recording indicator excluded or not hosted: the
@@ -329,15 +394,23 @@ Item {
     }
 
     function test_passwordlessSudoRevokesOnlyAndNeverGrants() {
+      const handovers = handoverSpy.createObject(test, { target: sudoTile, signalName: "handedOver" })
       compare(sudoTile.status, "unknown", "not hosted: no native state")
       compare(sudoTile.action, "none")
+      mouseClick(sudoTile)
+      compare(ProcessTrap.commands, [], "unknown: nothing runs")
+      compare(Quickshell.detached.length, 0, "unknown: no route offered from a guess")
+      compare(handovers.count, 0)
       adapter.nativeIndicators = ({ hosted: ({ PasswordlessSudo: true }), active: ({}) })
       compare(sudoTile.status, "off")
-      compare(sudoTile.action, "none", "no quick grant")
+      compare(sudoTile.action, "setup", "not reported active: the native Setup › Security menu, no quick grant")
       compare(sudoTile.statusText, "controlCenter.passwordlessSudo.inactive")
       mouseClick(sudoTile)
-      compare(ProcessTrap.commands, [])
-      compare(Quickshell.detached.length, 0)
+      compare(ProcessTrap.commands, [], "no privilege command runs from the tile")
+      compare(Quickshell.detached, [["omarchy-menu", "summon", "setup.security"]], "only the approved native menu")
+      compare(handovers.count, 1, "the Control Center closes for the native menu")
+      compare(sudoTile.status, "off", "opening the menu changes nothing by itself")
+      Quickshell.detached = []
 
       adapter.nativeIndicators = ({ hosted: ({ PasswordlessSudo: true }), active: ({ PasswordlessSudo: true }) })
       compare(sudoTile.status, "on")
@@ -347,6 +420,8 @@ Item {
       compare(glyphOf(sudoTile).text.codePointAt(0), 0xf07f5, "the native sudo glyph")
       mouseClick(sudoTile)
       compare(ProcessTrap.commands, [["omarchy-sudo-passwordless", "--disable"]], "the native revoke command")
+      compare(Quickshell.detached, [], "active: revoke only, no menu")
+      compare(handovers.count, 1, "revoking keeps the Control Center open")
       compare(sudoTile.status, "pending")
       mouseClick(sudoTile)
       compare(ProcessTrap.commands.length, 1, "serialized")
@@ -364,6 +439,7 @@ Item {
       compare(sudoTile.status, "failed")
       verify(sudoTile.on)
       adapter.nativeIndicators = ({ hosted: ({}), active: ({}) })
+      handovers.destroy()
     }
   }
 }

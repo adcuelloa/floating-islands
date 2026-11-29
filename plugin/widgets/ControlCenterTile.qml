@@ -21,6 +21,9 @@ Item {
   property var proxy: null
   property int confirmTimeout: 3000
   property bool keyboardShown: false
+  // Activated a native surface that takes over (Setup › Security): the
+  // Control Center closes for it.
+  signal handedOver()
 
   readonly property bool isToggle: kind === "toggle"
   readonly property bool available: proxy !== null && proxy !== undefined && proxy.available !== false
@@ -86,7 +89,8 @@ Item {
     if (!root.actionable) return
     if (!root.isToggle) {
       if (root.statusBusy) return
-      if (root.proxy && typeof root.proxy.activate === "function") root.proxy.activate()
+      const action = root.action
+      if (root.proxy && typeof root.proxy.activate === "function" && root.proxy.activate() && action === "setup") root.handedOver()
       return
     }
     if (root.pending !== null) return

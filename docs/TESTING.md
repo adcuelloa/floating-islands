@@ -73,8 +73,17 @@ CC8.6.2 cases on a 650 logical px output:
 
 - **Utility widths of 44, 80, 210 and 625 px.** Clicks reach the clock and
   each workspace, and no command runs. Islands and hit areas are apart. The
-  warnings are drawn whole. Shortcuts hide where needed. The 625 px case is
-  reported as a limitation.
+  warnings are drawn whole. Shortcuts hide where needed. The 625 px utility
+  gives way (CC8.6.3.2) and returns, working, once there is room, with the
+  same instance, order, numbering and no new probe.
+- **Over-wide widgets (CC8.6.3.2).** A widget with a Control Center route
+  gives way before one without; two wide widgets compete and return one at
+  a time, the last omitted first; without routes the widest goes first. An
+  omitted panel widget still opens. Held presses during omission and
+  restoration run nothing and leave no tooltip. Narrower than the essential
+  layout, `essentialFits` is false with the practical minimum, and at that
+  minimum the workspaces are reachable. The settled-width simulation is
+  checked against the laid-out island.
 - **Held presses.** A press relocated by a neighbour growing or shrinking
   runs nothing on its release, and its tooltip and fill are cleared. A
   button that arrives under a held pointer takes no action. A warning
@@ -84,11 +93,15 @@ CC8.6.2 cases on a 650 logical px output:
   hide one at a time, the clock shifts, a shortcut hides, and everything
   restores. Stage and per-step frames are saved.
 - **Matrix.** Threshold stability; per-frame checks while a warning opens
-  and closes on a constrained output; two outputs; 1.25 spacing scale; the
-  Control Center disabled; an explicit order kept while its warnings fit.
+  and closes on a constrained output; two outputs (each omits for its own
+  width); 1.25 spacing scale (with the 625 px utility); the Control Center
+  disabled (nothing omitted, overflow reported); an explicit order kept
+  while its warnings fit.
 - **Bar ↔ Control Center agreement.** Screen Recording (started elsewhere,
-  stopped from the tile and from the bar), Remote Session and Passwordless
-  Sudo, with no probe beyond the native indicators' own.
+  stopped from the tile and from the bar: one coalesced confirming read),
+  Remote Session and Passwordless Sudo (inactive opens only the native
+  Setup › Security menu; active runs only the native revoke), with no probe
+  beyond the native indicators' own and that one read.
 
 `tst_quick_settings_grid.qml` renders the dashboard's 5×2 Quick Settings in
 synthetic inactive, active and unknown states at 1.0 and 1.25 scale.

@@ -415,6 +415,60 @@ export function shortcutLevel(level, count, deficit, restoreWidth, hysteresis) {
 }
 
 /**
+ * An optional hosted widget that may give way when the hosted island does not
+ * fit beside the workspaces: its module id, the width its presentation adds,
+ * whether the Control Center still reaches it (its panel under All panels)
+ * and its position in the configured order.
+ *
+ * @typedef {{ id: string, width: number, route: boolean, index: number }} OmissionCandidate
+ */
+
+/**
+ * The order in which optional hosted widgets give way: a widget the Control
+ * Center still reaches before one it does not, then the widest first (it is
+ * what does not fit), then the later one in the configured order.
+ *
+ * @param {OmissionCandidate[]} candidates
+ * @returns {OmissionCandidate[]}
+ */
+export function omissionOrder(candidates) {
+  return candidates.slice().sort(function(a, b) {
+    if (a.route !== b.route) return a.route ? -1 : 1;
+    if (a.width !== b.width) return b.width - a.width;
+    return b.index - a.index;
+  });
+}
+
+/**
+ * Which optional hosted widgets stay omitted, in the order they were omitted.
+ * `overflow` is how much wider than its room the hosted island is with
+ * `omitted` hidden; `restoreOverflow` the same with the last omitted one shown
+ * again. One step at a time: omit the next one (in `order`, drawn, not yet
+ * omitted) while the island overflows, show the last omitted one again once
+ * it fits with `hysteresis` to spare. Ids no longer among the candidates are
+ * dropped first. Omissions stick until their own restore fits, so a change in
+ * another widget's width never swaps which one is omitted.
+ *
+ * @param {string[]} omitted
+ * @param {OmissionCandidate[]} order
+ * @param {number} overflow
+ * @param {number} restoreOverflow
+ * @param {number} hysteresis
+ * @returns {string[]}
+ */
+export function omissionStep(omitted, order, overflow, restoreOverflow, hysteresis) {
+  const ids = order.map(function(c) { return c.id; });
+  const keep = omitted.filter(function(id) { return ids.indexOf(id) !== -1; });
+  if (keep.length !== omitted.length) return keep;
+  if (overflow > 0) {
+    const next = order.find(function(c) { return c.width > 0 && keep.indexOf(c.id) === -1; });
+    return next ? keep.concat([next.id]) : keep;
+  }
+  if (keep.length > 0 && restoreOverflow + hysteresis <= 0) return keep.slice(0, -1);
+  return keep;
+}
+
+/**
  * Tallest a future panel may grow on this screen.
  *
  * @param {number} screenHeight

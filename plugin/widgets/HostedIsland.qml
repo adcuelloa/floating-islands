@@ -52,7 +52,12 @@ Island {
       else if (op.op === "move") slotModel.move(op.from, op.to, 1)
       else slotModel.insert(op.index, { wid: op.id })
     }
+    if (ops.length > 0) root.slotOrder++
   }
+  // Bumped once a reconcile has reordered the slots: a slot's view of its
+  // neighbours (itemAt, which does not notify) is read again then, not
+  // only when its own index changes mid-reorder.
+  property int slotOrder: 0
 
   // Each slot's state, for `floating-islands slots`.
   function describeSlots() {
@@ -146,17 +151,70 @@ Island {
   // After the row has laid out, never from inside a width binding.
   Timer { id: placementCheck; interval: 0; onTriggered: root.updatePlacement() }
 
-  // The width a hosted widget adds when it is drawn (whether or not it is
-  // now), for the layout to know what showing a hidden shortcut costs.
+  // The width a hosted widget (every instance of it) adds when it is drawn,
+  // whether or not it is now, for the layout to know what showing a hidden
+  // one costs.
   function presentedWidth(id): real {
+    let total = 0
     for (let i = 0; i < slots.count; i++) {
       const value = root.slotAt(i)
       if (!value || Hosted.moduleId(value.wid) !== id) continue
       const visual = value.visualItem
-      return visual && visual.visible && visual.implicitWidth > 0
-        ? Math.max(visual.implicitWidth, root.theme.m.statusSlot) + root.theme.m.itemGap : 0
+      if (visual && visual.visible && visual.implicitWidth > 0)
+        total += Math.max(visual.implicitWidth, root.theme.m.statusSlot) + root.theme.m.itemGap
     }
-    return 0
+    return total
+  }
+
+  // The island's settled width with exactly the widgets in `hidden` (module
+  // ids) not drawn: each slot's natural content and the gaps the slots and
+  // the native controls would then take, as the row lays them out once every
+  // transition has ended. It reads no laid-out position, so a layout can ask
+  // what a presentation would need before choosing it, and the answer does
+  // not depend on a pending relayout.
+  function settledWidth(hidden): real {
+    const m = root.theme.m
+    const off = Array.isArray(hidden) ? hidden : []
+    const count = slots.count
+    const content = []
+    const indicator = []
+    const dynamic = []
+    for (let i = 0; i < count; i++) {
+      const value = root.slotAt(i)
+      let width = 0
+      if (value && off.indexOf(Hosted.moduleId(value.wid)) === -1) {
+        const visual = value.visualItem
+        if (visual && visual.visible && visual.implicitWidth > 0) width = Math.max(visual.implicitWidth, m.statusSlot)
+        else if (value.idleReveal === true) width = value.revealWidth
+      }
+      content.push(width)
+      indicator.push(root.isIndicatorSlot(value))
+      dynamic.push(!!value && value.dynamicIndicator === true)
+    }
+    let total = 0
+    let before = false
+    for (let i = 0; i < count; i++) {
+      if (content[i] <= 0) continue
+      let nextIndicator = false
+      for (let k = i + 1; k < count; k++) {
+        if (content[k] > 0) { nextIndicator = indicator[k]; break }
+      }
+      total += (before ? m.itemGap : 0) + content[i] + (dynamic[i] && !nextIndicator ? m.buttonInset : 0)
+      before = true
+    }
+    if (controlSlot.shown) total += (before ? m.itemGap : 0) + root.controlItem.width
+    if (trailingSlot.shown) total += (controlSlot.shown || before ? m.itemGap : 0) + trailingSlot.contentWidth
+    return total + root.paddingLeft + root.paddingRight + 2 * root.borderWidth
+  }
+
+  // The hosted widget an item belongs to (its module id), or "".
+  function moduleOf(item): string {
+    for (let p = item; p; p = p.parent) {
+      const value = p
+      if (value.objectName === "hostedSlot" && typeof value.wid === "string") return Hosted.moduleId(value.wid)
+      if (value === root) break
+    }
+    return ""
   }
 
   // The active native indicator buttons on this output, for `floating-islands
@@ -218,7 +276,9 @@ Island {
       readonly property real revealWidth: 2 * root.theme.m.buttonInset
       readonly property bool hasPrecedingVisible: {
         // itemAt() does not notify when a slot ahead of this one is created
-        // later (slots inserted before it); the count does.
+        // later (slots inserted before it); the count does, and slotOrder
+        // after a reorder.
+        void root.slotOrder
         const count = slots.count
         for (let k = 0; k < Math.min(index, count); k++) {
           const prev = slots.itemAt(k)
@@ -231,6 +291,7 @@ Island {
       // widgets that follow: no divider, just space.
       readonly property bool dynamicIndicator: root.dynamicIndicators && indicator
       readonly property bool nextVisibleIsIndicator: {
+        void root.slotOrder
         for (let k = index + 1; k < slots.count; k++) {
           const next = slots.itemAt(k)
           if (next && next.implicitWidth > 0) return root.isIndicatorSlot(next)

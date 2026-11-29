@@ -44,12 +44,14 @@ Scope {
   readonly property var nativeRecording: nativeIndicators && nativeIndicators.hosted && nativeIndicators.hosted.ScreenRecording === true
     ? nativeIndicators.active.ScreenRecording === true : null
   property var _lastNativeRecording: null
-  // Passive consumption, no probe. The native indicator changes only on its
-  // own probe's result, and sets `recording = exitCode === 0`: a change to
-  // active confirms a recording, but a change from active is either a stop
-  // or a failed read, which its contract does not tell apart. So it makes
-  // the tile unknown (a click reads again), unless an explicit read here
-  // already established that nothing is recording. Its first value (before
+  // Passive consumption. The native indicator changes only on its own
+  // probe's result, and sets `recording = exitCode === 0`: a change to active
+  // confirms a recording, but a change from active is either a stop or a
+  // failed read, which its contract does not tell apart. So it makes the
+  // tile unknown and asks the recorder once (readRecording, which joins a
+  // read already pending and starts none while an action runs), unless an
+  // explicit read here already established that nothing is recording. A
+  // failed read leaves it unknown; nothing retries. Its first value (before
   // any probe) proves nothing.
   onNativeRecordingChanged: {
     const previous = root._lastNativeRecording
@@ -62,6 +64,7 @@ Scope {
     } else if (previous === true && root.statusRecording) {
       root.statusRecording = false
       root.recordingKnown = false
+      Qt.callLater(root.readRecording)
     }
   }
 
@@ -79,7 +82,7 @@ Scope {
   }
 
   function readRecording() {
-    if (root.recordingBusy || recordingStatusProc.running || recordingCommandProc.running) return
+    if (!root.active || root.recordingBusy || recordingStatusProc.running || recordingCommandProc.running) return
     root._recordingPhase = "refresh"
     root._recordingExited = false
     recordingStatusProc.running = true
@@ -148,9 +151,11 @@ Scope {
   }
 
   // Passwordless Sudo, from the hosted native indicators: active while one
-  // reports it. Revoking runs the native indicator's own command; granting is
-  // never offered here (Setup › Security › Passwordless Sudo). Not hosted, the
-  // state is unknown and the tile offers nothing.
+  // reports it. Revoking runs the native indicator's own command. Granting is
+  // never done here: while not reported active the tile opens Omarchy's
+  // Setup › Security menu, whose Passwordless Sudo entry confirms and
+  // authenticates in Omarchy's own terminal. Not hosted, the state is unknown
+  // and the tile offers nothing.
   readonly property var passwordlessSudo: QtObject {
     readonly property bool available: root.active
     readonly property bool known: !!root.nativeIndicators && !!root.nativeIndicators.hosted
@@ -159,7 +164,11 @@ Scope {
     readonly property bool busy: root.sudoBusy
     readonly property bool error: root.sudoError
     function activate() {
-      if (!root.active || !enabled || root.sudoBusy || disableSudoProc.running) return false
+      if (!root.active || !known || root.sudoBusy || disableSudoProc.running) return false
+      if (!enabled) {
+        Quickshell.execDetached(["omarchy-menu", "summon", "setup.security"])
+        return true
+      }
       root.sudoBusy = true
       root.sudoError = false
       disableSudoProc.running = true
@@ -213,8 +222,8 @@ Scope {
       waitForEnd: true
       onStreamFinished: {
         try {
-          var data = JSON.parse(text || "{}")
-          var count = Number(data.count)
+          const data = JSON.parse(text || "{}")
+          const count = Number(data.count)
           root.reminderCount = isFinite(count) && count >= 0 ? count : 0
           root.reminderTooltip = String(data.tooltip || "")
           root.reminderKnown = isFinite(count) && count >= 0

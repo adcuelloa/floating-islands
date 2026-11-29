@@ -33,7 +33,7 @@ Hover to preview or click to pin inline transport controls (`prev`, `play/pause`
 
 ## Features
 
-- **Floating island layout:** Launcher + workspace indicators, elastic active-window title with application icon, centered clock, dynamic media island, and a dedicated hosted status island — laid out per output like a flex row from measured widths rather than fixed pixel breakpoints: the title and media islands shrink and hide on their own, the clock shifts rather than overlap, and (with the Control Center) redundant status shortcuts give way while it offers them.
+- **Floating island layout:** Launcher + workspace indicators, elastic active-window title with application icon, centered clock, dynamic media island, and a dedicated hosted status island — laid out per output like a flex row from measured widths rather than fixed pixel breakpoints: the title and media islands shrink and hide on their own, the clock shifts rather than overlap, and (with the Control Center) redundant status shortcuts give way while it offers them, then over-wide optional widgets rather than cover the workspaces.
 - **Native Omarchy integration:**
   - Hosts stock and third-party right-section widgets via Omarchy's public `PluginBarApi` contract (`SUPER+CTRL+1..9` numbered shortcuts, `SUPER+CTRL+ALT+*` named shortcuts, and one-panel-at-a-time handover).
   - Binds to `Commons.Color` and `Commons.Style` (live dark/light theme adaptation, reduced-motion support, and `bar.position: "bottom"` support).
