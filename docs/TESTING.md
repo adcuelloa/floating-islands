@@ -116,7 +116,13 @@ an informational read during a click never authorises it, an older idle
 result never replaces a newer native active observation, a superseded or
 failed action read acts on nothing, a contradicting fresh read waits for a
 new click, repeated clicks while pending do nothing, and read counts stay
-bounded with no recurring read.
+bounded with no recurring read. CC8.6.9 adds the terminal-outcome matrix:
+failure, abnormal exit, timeout, timeout with a late exit, and failure to
+start, each after a newer active or ambiguous observation and for the
+current refresh, confirmation and action read, plus the authorised
+command's timeout. The Process stub's opt-in `testTerminates` models
+Quickshell's stop (SIGTERM; still running until a late exit) so
+serialisation across termination is asserted.
 
 `tst_quick_settings_grid.qml` renders the dashboard's 5×2 Quick Settings in
 synthetic inactive, active and unknown states at 1.0 and 1.25 scale, in a

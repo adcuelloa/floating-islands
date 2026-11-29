@@ -121,10 +121,12 @@ Item {
 
     function init() {
       // Finish whatever an earlier test left running, so each starts clean.
+      for (const p of ProcessTrap.log) p.testTerminates = false
       for (const p of ProcessTrap.log) if (p.running) p.testExit(1)
       wait(0)
       ProcessTrap.clear()
       Quickshell.detached = []
+      adapter.recordingTimeoutInterval = 10000
       adapter.active = false
       adapter.statusRecording = false
       adapter.recordingAvailable = true
@@ -525,6 +527,344 @@ Item {
       wait(0)
       if (expected === "stop") verify(commands("omarchy-capture-screenrecording").some(function(a) { return a[1] === "--stop-recording" }), data.tag + ": a new click stops")
       else compare(commands("omarchy-menu").length, 1, data.tag + ": a new click opens the start menu")
+    }
+
+    // ---- Terminal read ordering (CC8.6.9) ----
+    // Every way a recorder read (or the command it authorised) ends without
+    // a usable answer, failure, timeout, failure to start, keeps observation
+    // order: an outcome older than a native observation changes nothing that
+    // observation set, and newer confirmation work runs once afterwards.
+    function nativeRec(on) {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: on ? { ScreenRecording: true } : {} })
+    }
+    function statusReads() { return commands("omarchy-capture-screenrecording").filter(function(c) { return c[1] === "--status" }).length }
+    function noAction() {
+      compare(commands("omarchy-menu"), [], "no start route")
+      compare(commands("omarchy-capture-screenrecording").filter(function(c) { return c[1] !== "--status" }), [], "no stop")
+    }
+    function settleTerminal(proc) {
+      if (proc) proc.testTerminates = false
+      adapter.recordingTimeoutInterval = 10000
+    }
+
+    // End `proc` (a read or command) as `outcome` says. A timeout is either
+    // the stub's immediate stop or, as Quickshell does it, a SIGTERM whose
+    // exit (here one claiming "recording") is delivered late.
+    function endAs(proc, outcome) {
+      if (outcome === "failure") proc.testExit(2)
+      else if (outcome === "crash") proc.testExitStatus(0, 1)
+      else if (outcome === "startFailure") proc.testFailToStart()
+      else if (outcome === "timeout") wait(150)
+      else if (outcome === "timeoutLate") {
+        tryVerify(function() { return proc.testTerminating }, 1000, "the timeout sent SIGTERM")
+        verify(proc.running, "a terminating process is still running")
+      }
+    }
+
+    function test_terminalOrdering_data() {
+      const rows = []
+      for (const newer of ["active", "ambiguous"])
+        for (const outcome of ["failure", "crash", "timeout", "timeoutLate", "startFailure"])
+          rows.push({ tag: newer + "-" + outcome, newer: newer, outcome: outcome })
+      return rows
+    }
+    function test_terminalOrdering(data) {
+      nativeRec(false)
+      read(1)
+      adapter.recordingTimeoutInterval = 100
+      adapter.readRecording()
+      const older = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      older.testTerminates = data.outcome === "timeoutLate"
+      nativeRec(true)
+      if (data.newer === "ambiguous") nativeRec(false)
+      endAs(older, data.outcome)
+      wait(0)
+      noAction()
+      const record = { phase: "ended" }
+      if (data.outcome === "timeoutLate") {
+        // Still terminating: nothing else starts (reads stay serialised).
+        record.whileTerminating = { reads: statusReads(), status: tile.status, action: tile.action }
+        compare(statusReads(), 1, "no read starts while the older one terminates")
+        older.testExit(0)
+        wait(0)
+      }
+      record.reads = statusReads(); record.status = tile.status; record.action = tile.action
+      record.busy = adapter.screenRecording.busy; record.queued = adapter._actionQueued; record.pending = adapter._confirmPending
+      // A start failure (no binary) shows the tile unavailable whatever the
+      // state; the observed state underneath still keeps its order.
+      const unavailable = data.outcome === "startFailure"
+      if (unavailable) compare(tile.status, "unavailable")
+      if (data.newer === "active") {
+        verify(adapter.screenRecording.known && adapter.screenRecording.enabled, "the newer active observation stays")
+        if (!unavailable) { compare(tile.status, "on"); compare(tile.action, "stop") }
+        compare(statusReads(), 1, "nothing to confirm: no read")
+      } else {
+        compare(adapter.screenRecording.known, false, "the newer ambiguous observation is not confirmed by an older read")
+        if (!unavailable) compare(tile.status, "unknown")
+        compare(statusReads(), 2, "one fresh confirmation after the older read ended")
+        ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+        wait(0)
+        compare(tile.status, "off", "confirmed by the fresh read")
+        compare(tile.action, "start")
+      }
+      verify(!adapter.screenRecording.busy && !adapter._actionQueued && !adapter._confirmPending, "no work left")
+      wait(250)
+      record.final = { reads: statusReads(), status: tile.status, action: tile.action }
+      console.log("cc869-terminal " + data.tag + " " + JSON.stringify(record))
+      compare(statusReads(), data.newer === "active" ? 1 : 2, "no further autonomous read")
+      noAction()
+      settleTerminal(older)
+      adapter.recordingAvailable = true
+      // A normal explicit click still works.
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(data.newer === "active" ? 0 : 1)
+      wait(0)
+      if (data.newer === "active") compare(commands("omarchy-capture-screenrecording").slice(-1)[0], ["omarchy-capture-screenrecording", "--stop-recording"])
+      else compare(commands("omarchy-menu").length, 1, "recovered")
+    }
+
+    // The same outcomes for the current read (no newer observation): failed
+    // and unknown, no retry; a late exit after a timeout changes nothing.
+    function test_currentTerminalOutcome_data() {
+      const rows = []
+      for (const kind of ["refresh", "confirmation", "action"])
+        for (const outcome of ["failure", "crash", "timeout", "timeoutLate", "startFailure"])
+          rows.push({ tag: kind + "-" + outcome, kind: kind, outcome: outcome })
+      return rows
+    }
+    function test_currentTerminalOutcome(data) {
+      if (data.kind === "confirmation") {
+        nativeRec(false); wait(0); nativeRec(true); wait(0)
+        adapter.recordingTimeoutInterval = 100
+        nativeRec(false)
+        wait(0)
+      } else {
+        read(1)
+        adapter.recordingTimeoutInterval = 100
+        if (data.kind === "refresh") adapter.readRecording()
+        else verify(adapter.screenRecording.activate())
+      }
+      const proc = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      compare(statusReads(), 1)
+      proc.testTerminates = data.outcome === "timeoutLate"
+      endAs(proc, data.outcome)
+      wait(0)
+      const record = {}
+      if (data.outcome === "timeoutLate") {
+        record.whileTerminating = { reads: statusReads(), status: tile.status }
+        // Late, and claiming "recording": not taken.
+        proc.testExit(0)
+        wait(0)
+      }
+      record.reads = statusReads(); record.status = tile.status; record.action = tile.action
+      compare(tile.status, data.outcome === "startFailure" ? "unavailable" : "failed", "a failed current read is unknown")
+      compare(adapter.screenRecording.known, false)
+      compare(adapter.screenRecording.error, true)
+      verify(!adapter.screenRecording.busy && !adapter._actionQueued && !adapter._confirmPending, "no work left")
+      wait(250)
+      record.final = { reads: statusReads(), status: tile.status }
+      console.log("cc869-current " + data.tag + " " + JSON.stringify(record))
+      compare(statusReads(), 1, "no retry")
+      noAction()
+      settleTerminal(proc)
+      adapter.recordingAvailable = true
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(commands("omarchy-menu").length, 1, "recovered by explicit clicks")
+    }
+
+    // The authorised command times out after a newer observation: the same
+    // rule. Its late exit changes nothing and starts no extra read.
+    function test_commandTimeoutKeepsNewerObservation_data() {
+      return [{ tag: "active", newer: "active" }, { tag: "ambiguous", newer: "ambiguous" }]
+    }
+    function test_commandTimeoutKeepsNewerObservation(data) {
+      nativeRec(false)
+      read(1)
+      adapter.recordingTimeoutInterval = 100
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      const menu = ProcessTrap.lastOf("omarchy-menu")
+      verify(menu && menu.running)
+      menu.testTerminates = true
+      nativeRec(true)
+      if (data.newer === "ambiguous") nativeRec(false)
+      tryVerify(function() { return menu.testTerminating }, 1000)
+      wait(0)
+      compare(statusReads(), 1, "nothing starts while the command terminates")
+      menu.testExit(0)
+      wait(0)
+      const record = { reads: statusReads(), status: tile.status, action: tile.action }
+      if (data.newer === "active") {
+        compare(tile.status, "on")
+        compare(statusReads(), 1)
+      } else {
+        compare(tile.status, "unknown")
+        compare(statusReads(), 2, "one confirmation")
+        ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+        wait(0)
+        compare(tile.action, "start")
+      }
+      wait(250)
+      record.final = { reads: statusReads(), status: tile.status }
+      console.log("cc869-command " + data.tag + " " + JSON.stringify(record))
+      compare(statusReads(), data.newer === "active" ? 1 : 2)
+      compare(commands("omarchy-menu").length, 1)
+      settleTerminal(menu)
+    }
+
+    // A click while a superseded read terminates waits for its exit, then
+    // gets its own read; the late exit authorises nothing itself.
+    function test_clickWhileTerminatingGetsItsOwnRead() {
+      nativeRec(false)
+      read(1)
+      adapter.recordingTimeoutInterval = 100
+      adapter.readRecording()
+      const older = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      older.testTerminates = true
+      nativeRec(true)
+      tryVerify(function() { return older.testTerminating }, 1000)
+      compare(tile.action, "stop")
+      verify(adapter.screenRecording.activate())
+      compare(statusReads(), 1, "queued behind the terminating read")
+      older.testExit(1)
+      wait(0)
+      noAction()
+      compare(statusReads(), 2, "the click's own read")
+      settleTerminal(older)
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording")[2], ["omarchy-capture-screenrecording", "--stop-recording"])
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(0)
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(250)
+      compare(statusReads(), 3, "bounded")
+      compare(tile.action, "start")
+    }
+
+    // Deactivation drops pending confirmation; a late exit afterwards
+    // starts nothing and changes nothing.
+    function test_deactivationWithPendingConfirmation() {
+      nativeRec(false)
+      read(1)
+      adapter.readRecording()
+      const older = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      older.testTerminates = true
+      nativeRec(true)
+      nativeRec(false)
+      verify(adapter._confirmPending)
+      adapter.active = false
+      verify(older.testTerminating)
+      older.testExit(0)
+      wait(100)
+      compare(statusReads(), 1)
+      verify(!adapter.screenRecording.known && !adapter.screenRecording.busy && !adapter._confirmPending)
+      settleTerminal(older)
+      adapter.active = true
+      wait(100)
+      compare(statusReads(), 1, "nothing reads on its own")
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(tile.action, "start")
+      noAction()
+    }
+
+    // The reviewer's (CC8.6.8) reproductions, as written there.
+    function test_reviewSupersededFailurePreservesNativeActive() {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      read(1)
+      adapter.readRecording()
+      const oldRead = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      compare(tile.action, "stop")
+      oldRead.testExit(2)
+      wait(0)
+      compare(commands("omarchy-menu"), [])
+      compare(commands("omarchy-capture-screenrecording"), [["omarchy-capture-screenrecording", "--status"]])
+      verify(adapter.screenRecording.known && adapter.screenRecording.enabled,
+        "an obsolete read failure must leave the newer authoritative active state intact")
+    }
+
+    function test_reviewObsoleteTerminalPath_data() {
+      return [
+        {tag:"error-after-ambiguous", failure:"exit", ambiguous:true},
+        {tag:"timeout-after-active", failure:"timeout", ambiguous:false},
+        {tag:"timeout-after-ambiguous", failure:"timeout", ambiguous:true}
+      ]
+    }
+
+    function test_reviewObsoleteTerminalPath(data) {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      read(1)
+      adapter.recordingTimeoutInterval = 80
+      adapter.readRecording()
+      const readStartedBeforeObservation = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      if (data.ambiguous) adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      if (data.failure === "exit") readStartedBeforeObservation.testExit(2)
+      else wait(100)
+      adapter.recordingTimeoutInterval = 10000
+      wait(0)
+      const reads = commands("omarchy-capture-screenrecording").length
+      console.log("review terminal", data.tag, JSON.stringify({reads:reads, tile:tile.status, action:tile.action}))
+      compare(commands("omarchy-menu"), [])
+      if (!data.ambiguous) {
+        verify(adapter.screenRecording.known && adapter.screenRecording.enabled)
+        compare(reads, 1)
+        return
+      }
+      verify(!adapter.screenRecording.known)
+      compare(reads, 2, "an obsolete failure did not service the pending confirmation")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(150)
+      compare(tile.action, "start")
+      compare(commands("omarchy-capture-screenrecording").length, 2)
+    }
+
+    function test_reviewDeactivationDropsPendingConfirmation() {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      read(0)
+      verify(adapter.screenRecording.activate())
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      adapter.active = false
+      wait(100)
+      compare(commands("omarchy-capture-screenrecording"), [["omarchy-capture-screenrecording", "--status"]])
+      verify(!adapter.screenRecording.known && !adapter.screenRecording.busy)
+      adapter.active = true
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 1)
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(tile.action, "start")
+      compare(commands("omarchy-menu"), [])
+    }
+
+    function test_reviewPendingConfirmationAfterMenu() {
+      read(1)
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      const menu = ProcessTrap.lastOf("omarchy-menu")
+      verify(menu && menu.running)
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 1)
+      verify(!adapter.screenRecording.known)
+      menu.testExit(0)
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 2)
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(100)
+      compare(tile.action, "start")
+      compare(commands("omarchy-capture-screenrecording").length, 2)
+      compare(commands("omarchy-menu").length, 1)
     }
 
     // A status read that never answers times out: unknown, nothing runs,

@@ -54,14 +54,16 @@ Scope {
   //    unknown and needs a read started after it (`_confirmPending`).
   //  - A read records the count when it starts; one that ends after a newer
   //    observation is superseded: it establishes nothing and authorises
-  //    nothing.
+  //    nothing, however it ends (result, failure, timeout, failure to
+  //    start; `abandonRecording`), and the command it authorised too.
   //  - A click records the count (`_intentObservation`). Any later
   //    observation voids that intent, queued or reading; a fresh read never
   //    revives it. A click during an informational read waits for it, then
   //    a read started after the click decides.
   //  - Pending confirmation runs once the adapter is free, coalesced with
-  //    any read already running; a failed or timed-out read drops it (no
-  //    retry).
+  //    any read already running; a current (not superseded) failed or
+  //    timed-out read drops it (no retry). A late exit after a timeout is
+  //    ignored.
   property int _observation: 0
   property int _readObservation: 0
   property int _intentObservation: 0
@@ -126,9 +128,54 @@ Scope {
     root.startRecordingRead("checkForAction")
   }
 
+  // An observation arrived since the running operation's read started
+  // (the read itself, or the command it authorised).
+  function recordingSuperseded() { return root._readObservation !== root._observation }
+
+  // How a recorder operation ends without a result to act on: superseded
+  // (whatever it reported), failed, timed out or failed to start. Ordering
+  // first: a superseded outcome is older than what the tile shows and
+  // changes nothing the newer observation set; a newer active report stays,
+  // otherwise the state is unknown until a read started after the
+  // observation confirms it, once nothing else runs. A current failure is
+  // failed and unknown, with no retry. Authorises nothing either way.
+  function abandonRecording() {
+    root._recordingExited = true
+    recordingTimeout.stop()
+    root._actionQueued = false
+    root.recordingBusy = false
+    root._recordingPhase = "idle"
+    if (root.recordingSuperseded()) {
+      if (root.nativeRecording !== true) {
+        root.statusRecording = false
+        root.recordingKnown = false
+        root._confirmPending = true
+      }
+      root.recordingError = false
+      Qt.callLater(root.confirmRecording)
+      return
+    }
+    root.recordingError = true
+    root.recordingKnown = false
+    root._confirmPending = false
+  }
+
   // An ambiguous observation's confirmation, once nothing else runs.
   function confirmRecording() {
     if (root._confirmPending) root.readRecording()
+  }
+
+  // After an ended operation's process has finally exited: a click that
+  // queued behind it gets its own read (its intent is checked there);
+  // otherwise pending confirmation runs.
+  function resumeRecording() {
+    if (root._actionQueued) {
+      root._actionQueued = false
+      root._recordingPhase = "awaitingCheck"
+      Qt.callLater(root.startQueuedCheck)
+    } else {
+      Qt.callLater(root.confirmRecording)
+    }
   }
 
   function readRecording() {
@@ -295,38 +342,27 @@ Scope {
     id: recordingStatusProc
     command: ["omarchy-capture-screenrecording", "--status"]
     onExited: function(exitCode, exitStatus) {
+      // Already ended (timed out, or the adapter was deactivated): Quickshell
+      // only sends SIGTERM and still delivers the exit, late. Its result is
+      // not used; the work that waited for the process to end runs now.
+      if (root._recordingExited) {
+        root.resumeRecording()
+        return
+      }
+      const failed = exitStatus !== 0 || (exitCode !== 0 && exitCode !== 1)
+      if (!failed) root.recordingAvailable = true
+      // Superseded (an observation arrived while this read ran), whatever it
+      // says, or failed: establishes nothing, authorises nothing, no retry.
+      if (failed || root.recordingSuperseded()) {
+        root.abandonRecording()
+        return
+      }
       root._recordingExited = true
       recordingTimeout.stop()
       const phase = root._recordingPhase
       const queued = root._actionQueued
       root._actionQueued = false
-      // A failed read authorises nothing and confirms nothing; no retry.
-      if (exitStatus !== 0 || (exitCode !== 0 && exitCode !== 1)) {
-        root.recordingError = true
-        root.recordingKnown = false
-        root.recordingBusy = false
-        root._confirmPending = false
-        root._recordingPhase = "idle"
-        return
-      }
       const activeNow = exitCode === 0
-      root.recordingAvailable = true
-      // Superseded: an observation arrived while this read ran. A newer
-      // active report stays; otherwise the newer observation is ambiguous
-      // and only a read started after it may confirm it, whatever this
-      // result says. Nothing is authorised.
-      if (root._readObservation !== root._observation) {
-        if (root.nativeRecording !== true) {
-          root.statusRecording = false
-          root.recordingKnown = false
-          root._confirmPending = true
-        }
-        root.recordingError = false
-        root.recordingBusy = false
-        root._recordingPhase = "idle"
-        Qt.callLater(root.confirmRecording)
-        return
-      }
       root.statusRecording = activeNow
       root.recordingKnown = true
       root._confirmPending = false
@@ -373,14 +409,8 @@ Scope {
     }
     onRunningChanged: {
       if (!running && !root._recordingExited && (root._recordingPhase === "refresh" || root._recordingPhase === "checkForAction")) {
-        recordingTimeout.stop()
-        root._actionQueued = false
-        root._confirmPending = false
         root.recordingAvailable = false
-        root.recordingKnown = false
-        root.recordingError = true
-        root.recordingBusy = false
-        root._recordingPhase = "idle"
+        root.abandonRecording()
       }
     }
   }
@@ -388,6 +418,10 @@ Scope {
   Process {
     id: recordingCommandProc
     onExited: function(exitCode, exitStatus) {
+      if (root._recordingExited) {
+        root.resumeRecording()
+        return
+      }
       root._recordingExited = true
       recordingTimeout.stop()
       var phase = root._recordingPhase
@@ -404,9 +438,11 @@ Scope {
     onRunningChanged: {
       if (!running && !root._recordingExited && (root._recordingPhase === "stop" || root._recordingPhase === "menu")) {
         recordingTimeout.stop()
+        root._recordingExited = true
         root.recordingError = true
         root.recordingBusy = false
         root._recordingPhase = "idle"
+        Qt.callLater(root.confirmRecording)
       }
     }
   }
@@ -417,16 +453,14 @@ Scope {
   Timer {
     id: recordingTimeout
     interval: root.recordingTimeoutInterval
+    // Quickshell sends SIGTERM only: a process keeps `running` until it exits, so nothing
+    // else starts before then (reads stay serialised), and its late exit is
+    // ignored (see onExited).
     onTriggered: {
       root._recordingExited = true
-      root._actionQueued = false
-      root._confirmPending = false
       if (recordingStatusProc.running) recordingStatusProc.running = false
       if (recordingCommandProc.running) recordingCommandProc.running = false
-      root.recordingError = true
-      root.recordingKnown = false
-      root.recordingBusy = false
-      root._recordingPhase = "idle"
+      root.abandonRecording()
     }
   }
 

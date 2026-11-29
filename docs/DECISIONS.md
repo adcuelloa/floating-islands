@@ -107,13 +107,17 @@ prototype, and why.
   Supported Qt Quick only: change signals, `Item.enabled` and the delivery
   agent's grab cancellation. No synthetic event, mask change or deferred
   layout.
-- **Recording reads are ordered (CC8.6.5, CC8.6.7).** A change in whether
+- **Recording reads are ordered (CC8.6.5, CC8.6.7, CC8.6.9).** A change in whether
   the native indicator reports active (including across hosting changes)
   bumps an observation counter that every `--status` read and every click
   records. A superseded read establishes and authorises nothing; ambiguous
   inactivity is confirmed only by a read started after it. A click is
   voided by any later observation and authorised only by its own read,
-  matching what the tile showed. No session IDs or other authority: the
+  matching what the tile showed. Every terminal outcome (success, failure,
+  timeout, failure to start) checks supersession first, through one
+  completion rule: an older failure never erases a newer active state or
+  drops a newer confirmation, and a late exit after a timeout is ignored.
+  No session IDs or other authority: the
   native indicator and `--status` remain the only sources.
 - **Quick Settings follow native authority.** Screen Recording and
   Passwordless Sudo read the hosted native indicators' own state, which
