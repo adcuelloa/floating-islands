@@ -88,7 +88,10 @@ CC8.6.2 cases on a 650 logical px output:
   runs nothing on its release, and its tooltip and fill are cleared. A
   button that arrives under a held pointer takes no action. A warning
   retired during a press runs nothing. Drag off and back keeps the native
-  semantics, and an ordinary click still acts.
+  semantics, and an ordinary click still acts. A release with no frame
+  after the relocation (neighbour growth, output width, several changes in
+  one press) runs nothing, a click right after acts, and a stationary click
+  with no frame acts (CC8.6.5).
 - **Width sweep, 1700 to 600 px and back.** The flexible islands shrink and
   hide one at a time, the clock shifts, a shortcut hides, and everything
   restores. Stage and per-step frames are saved.
@@ -102,6 +105,13 @@ CC8.6.2 cases on a 650 logical px output:
   Remote Session and Passwordless Sudo (inactive opens only the native
   Setup › Security menu; active runs only the native revoke), with no probe
   beyond the native indicators' own and that one read.
+
+`tests/qml/tst_quick_settings.qml` covers Recording read ordering (CC8.6.5):
+an informational read during a click never authorises it, an older idle
+result never replaces a newer native active observation, a superseded or
+failed action read acts on nothing, a contradicting fresh read waits for a
+new click, repeated clicks while pending do nothing, and read counts stay
+bounded with no recurring read.
 
 `tst_quick_settings_grid.qml` renders the dashboard's 5×2 Quick Settings in
 synthetic inactive, active and unknown states at 1.0 and 1.25 scale, in a

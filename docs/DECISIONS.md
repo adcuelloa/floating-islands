@@ -100,9 +100,19 @@ prototype, and why.
 - **Held presses never act after relocation.** The native buttons decide a
   click from a hover state that only pointer motion updates. A hosted slot
   whose drawn box moves away from a held pointer disables its widget until
-  the release, which makes Qt cancel the grab. Supported Qt Quick only: a
-  per-press `FrameAnimation`, `Item.enabled` and the delivery agent's grab
-  cancellation. No synthetic event, mask change or deferred layout.
+  the release, which makes Qt cancel the grab. The check runs on the
+  geometry-change signals of the pressed widget and each ancestor, so it
+  happens as the layout changes, before any later release is delivered
+  (CC8.6.5); a per-press `FrameAnimation` remains only as a backstop.
+  Supported Qt Quick only: change signals, `Item.enabled` and the delivery
+  agent's grab cancellation. No synthetic event, mask change or deferred
+  layout.
+- **Recording reads are ordered (CC8.6.5).** A native transition bumps an
+  observation counter that every `--status` read records when it starts.
+  A read superseded by a newer observation authorises nothing and keeps
+  its result only where it agrees with that observation. A click during
+  an informational read waits for it, then a fresh read decides; the
+  action runs only if that read still matches what the tile showed.
 - **Quick Settings follow native authority.** Screen Recording and
   Passwordless Sudo read the hosted native indicators' own state, which
   Omarchy's helpers refresh on every change, instead of probing again;

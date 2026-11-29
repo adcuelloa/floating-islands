@@ -468,6 +468,15 @@ only reads it again.
   - A click re-reads the status and acts only if it still matches what the
     tile showed. A stop's exit code is not taken as the state: it is read
     again.
+  - *Ordering (CC8.6.5).* An informational read never authorises a click:
+    a click during one waits for it, then a fresh read decides, and a
+    repeated click meanwhile does nothing. A native transition while a
+    read runs supersedes it: the result authorises nothing, is kept only
+    where it agrees with the newer observation (a newer active stays), and
+    otherwise leaves the tile unknown with one more read. If the fresh read
+    contradicts what the tile showed, the tile shows the new state and
+    waits for a new click. A fresh read narrows, but cannot close, the
+    window in which the recorder changes before the native command runs.
 - **Remote Session.** Omarchy's remote-session service, with its state and
   peers, as the native indicator reads them. It is informative (a static
   text role, no pointing hand), since there is no native disconnect. While a
@@ -603,8 +612,12 @@ native button's MouseArea decides `clicked` from a hover state that only a
 pointer move updates. A button relocated under a stationary held pointer
 would therefore still run its action on release. While a hosted slot is
 pressed, its drawn box is checked each frame (`FrameAnimation`, only while
-pressed). Once the box has moved and no longer holds the pointer, the press
-is withdrawn: the slot's widget is disabled until the release, so Qt cancels
+pressed) and, so that no frame is needed, at once whenever the pressed
+widget or any ancestor reports a change of position, size or scale (the
+layout moving it, the output changing width). The check therefore happens
+when the layout changes, before a release that follows can be delivered,
+even with no frame in between (CC8.6.5). Once the box has moved and no
+longer holds the pointer, the press is withdrawn: the slot's widget is disabled until the release, so Qt cancels
 the grab (`MouseArea.canceled`, never `clicked`). Its tooltip and pressed
 fill are cleared. The widget that moved under the pointer never had the
 press. The layout is never held back. A pointer dragged off an unmoved

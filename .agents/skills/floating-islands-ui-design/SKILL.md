@@ -156,7 +156,10 @@ native shell:
   (`omitted`, `hostedOverflow`, `essentialMinimumWidth`, `essentialFits`).
 - **Pointer safety under layout change**: A held press must not act after
   its target moved away from the pointer (cancel by disabling the widget
-  until release; never synthetic events or masks). Diagnostics report mapped,
+  until release; never synthetic events or masks). Detect the move from
+  the geometry-change signals of the target and its ancestors, so the
+  cancellation precedes a release that arrives before the next frame; a
+  frame callback alone is not enough. Diagnostics report mapped,
   scaled drawn and hit bounds and transition state, not nominal slot widths.
 - **Reactive controls**: A stateful tile shows authoritative native state and
   the action a click takes now (Record vs Stop; for sudo, revoke while

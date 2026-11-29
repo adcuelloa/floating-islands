@@ -252,6 +252,121 @@ Item {
     // Started or stopped through the bar or any Omarchy route: the native
     // helpers broadcast, the hosted native indicator re-probes, and the
     // tile follows without a probe of its own.
+    // CC8.6.5 (review CC8.6.4, finding B, case B): an informational read
+    // that began before a newer native observation does not replace it.
+    function test_olderRefreshDoesNotReplaceNewerNativeState() {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      read(1)
+      adapter.readRecording()
+      const oldRead = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      verify(oldRead.running)
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      verify(adapter.screenRecording.known && adapter.screenRecording.enabled)
+      oldRead.testExit(1)
+      wait(0)
+      verify(adapter.screenRecording.known && adapter.screenRecording.enabled, "the older idle result replaced the newer active observation")
+      compare(tile.action, "stop")
+      compare(commands("omarchy-capture-screenrecording").length, 1, "an active observation needs no further read")
+    }
+
+    // Finding B, case A: a click during an informational read is not
+    // authorised by that read; a read started after the click is.
+    function test_pendingRefreshDoesNotAuthorizeAClick() {
+      read(1)
+      adapter.readRecording()
+      const oldRead = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      verify(oldRead.running)
+      verify(adapter.screenRecording.activate())
+      compare(tile.status, "pending")
+      verify(!adapter.screenRecording.activate(), "a repeated click while pending does nothing")
+      oldRead.testExit(1)
+      wait(0)
+      compare(commands("omarchy-menu"), [], "the read that sampled before the click authorised Record")
+      const reads = commands("omarchy-capture-screenrecording")
+      compare(reads.length, 2, "a fresh read follows the click")
+      const check = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      verify(check.running, "the fresh read is running")
+      check.testExit(1)
+      wait(0)
+      compare(commands("omarchy-menu"), [["omarchy-menu", "toggle", "trigger.capture.screenrecord"]], "authorised by the fresh read")
+    }
+
+    // The tile showed Record; a click during a refresh whose result says a
+    // recording is running: the opposite action never runs, the tile shows
+    // Stop, and nothing more is read until a new click.
+    function test_contradictingRefreshNeedsANewClick() {
+      read(1)
+      adapter.readRecording()
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(0)
+      compare(commands("omarchy-menu"), [], "Record did not run")
+      compare(commands("omarchy-capture-screenrecording"), [["omarchy-capture-screenrecording", "--status"]], "no stop either, and no second read")
+      compare(tile.action, "stop")
+      compare(tile.status, "on")
+      wait(300)
+      compare(ProcessTrap.commands.length, 1, "nothing reads again on its own")
+    }
+
+    // Repeated clicks while the native command runs do nothing more.
+    function test_repeatedClickDuringAction() {
+      read(0)
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 2, "the check and the stop")
+      verify(!adapter.screenRecording.activate())
+      tile.activate()
+      compare(ProcessTrap.commands.length, 2, "nothing more while the stop runs")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(0)
+      wait(0)
+      compare(commands("omarchy-capture-screenrecording").length, 3, "one post-stop read")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(300)
+      compare(tile.action, "start")
+      compare(ProcessTrap.commands.length, 3, "bounded: no further read")
+    }
+
+    // A newer native observation arrives while the click's own read runs:
+    // that read is superseded and authorises nothing; the tile shows the
+    // newer state and waits for a new click.
+    function test_supersededActionReadActsOnNothing() {
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: {} })
+      read(1)
+      verify(adapter.screenRecording.activate())
+      const check = ProcessTrap.lastOf("omarchy-capture-screenrecording")
+      adapter.nativeIndicators = ({ hosted: { ScreenRecording: true }, active: { ScreenRecording: true } })
+      check.testExit(1)
+      wait(0)
+      compare(commands("omarchy-menu"), [], "a superseded read authorised Record")
+      compare(commands("omarchy-capture-screenrecording").length, 1)
+      compare(tile.status, "on", "the newer native state")
+      compare(tile.action, "stop", "a new click is needed, for the action the tile now shows")
+    }
+
+    // A failed action read authorises nothing and leaves the state unknown;
+    // a click then reads again (recovery), and the next click acts.
+    function test_failedActionReadAndRecovery() {
+      read(1)
+      verify(adapter.screenRecording.activate())
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(2)
+      wait(0)
+      compare(commands("omarchy-menu"), [])
+      compare(tile.status, "failed")
+      compare(adapter.screenRecording.known, false)
+      compare(tile.action, "refresh")
+      tile.activate()
+      compare(commands("omarchy-menu"), [], "an unknown tile only reads")
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(tile.action, "start")
+      tile.activate()
+      ProcessTrap.lastOf("omarchy-capture-screenrecording").testExit(1)
+      wait(0)
+      compare(commands("omarchy-menu").length, 1, "recovered")
+      compare(commands("omarchy-capture-screenrecording").length, 3, "one read per click, no retry")
+    }
+
     function test_followsTheNativeIndicators() {
       adapter.nativeIndicators = ({ hosted: ({ ScreenRecording: true }), active: ({}) })
       wait(0)
