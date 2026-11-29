@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import qs.Commons
+import qs.Commons as Commons
 import NativeIndicators as Native
 import "../../../plugin/theme"
 import "../../../plugin/widgets"
@@ -143,23 +144,43 @@ Item {
       save(label)
     }
 
+    // A light palette next to the stub's dark one (synthetic values).
+    readonly property var dark: ({ foreground: "#efe8dc", background: "#171614", accent: "#e8b868", urgent: "#e79a86", muted: "#b3a99a" })
+    readonly property var light: ({ foreground: "#2a2622", background: "#f4f0e8", accent: "#a8641c", urgent: "#b4402c", muted: "#6e665c" })
+    function palette(p) {
+      Commons.Color.foreground = p.foreground
+      Commons.Color.background = p.background
+      Commons.Color.accent = p.accent
+      Commons.Color.urgent = p.urgent
+      Commons.Color.muted = p.muted
+      Commons.Color.bar.background = p.background
+      Commons.Color.bar.text = p.foreground
+      Commons.Color.popups.background = p.background
+      wait(30)
+    }
+
     function test_states() {
-      for (const scale of [1, 1.25]) {
-        Style.spacing.scale = scale
-        host.width = Math.round(352 * scale)
-        wait(50)
-        host.height = view.implicitHeight
+      for (const theme of ["dark", "light"]) {
+        palette(theme === "dark" ? dark : light)
+        const tag = theme === "dark" ? "" : "-light"
+        for (const scale of [1, 1.25]) {
+          Style.spacing.scale = scale
+          host.width = Math.round(352 * scale)
+          wait(50)
+          host.height = view.implicitHeight
+          setAll(false)
+          shoot("cc862-qs-inactive-" + scale + tag + "-synthetic")
+          setAll(true)
+          shoot("cc862-qs-active-" + scale + tag + "-synthetic")
+        }
+        Style.spacing.scale = 1
+        host.width = 352
         setAll(false)
-        shoot("cc862-qs-inactive-" + scale + "-synthetic")
-        setAll(true)
-        shoot("cc862-qs-active-" + scale + "-synthetic")
+        for (const s of [reminder, recording, sudo]) s.known = false
+        shoot("cc862-qs-unknown-1" + tag + "-synthetic")
+        for (const s of [reminder, recording, sudo]) s.known = true
       }
-      Style.spacing.scale = 1
-      host.width = 352
-      setAll(false)
-      for (const s of [reminder, recording, sudo]) s.known = false
-      shoot("cc862-qs-unknown-1-synthetic")
-      for (const s of [reminder, recording, sudo]) s.known = true
+      palette(dark)
     }
   }
 }

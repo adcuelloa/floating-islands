@@ -637,6 +637,12 @@ Session and Passwordless Sudo tiles draw the native indicator glyphs
 (U+F0EC2, U+F088C, U+F08B9, U+F07F5) in the shell font (`Icons.screenRecord`,
 `Icons.reminder`, `Icons.remoteSession`, `Icons.passwordlessSudo`,
 `StrokeIcon` `glyph`). Lucide has no faithful equivalent for any of them.
+Each glyph is centred on its ink (its tight outline from the shell font's
+metrics), in the same 24 x 24 frame as the Lucide icons, as Omarchy's
+`OpticalGlyph` centres them in the bar, at the font size it had (CC8.6.3.3).
+Centring the text box instead put them up to 3.5 px right and about 1 px
+high: a Nerd Font glyph overhangs its advance, and the line box adds the
+descent.
 While recording, the Screen Recording tile shows the action instead: a
 filled Lucide `square` (Stop). The bar glyph says what is happening; the
 tile says what a click does. Night Light (moon), Do Not Disturb

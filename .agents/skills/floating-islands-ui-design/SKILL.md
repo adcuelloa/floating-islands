@@ -111,6 +111,18 @@ native shell:
   sizes and containers are fine; contradictory symbols are not. Keep native
   warning glyphs and colours, theme ink, accessible names and tile
   dimensions.
+- **Optical alignment of icons**: centre an icon on its ink, never on a text
+  box. A font glyph's `Text` box is not its ink: Nerd Font icons overhang
+  their advance (Qt reports the overhang as the width, and a centred
+  alignment centres the advance inside it), and the line box adds the
+  font's descent. Position glyphs from their tight outline (TextMetrics at a
+  large size, as Omarchy's `OpticalGlyph` does) inside the same 24 x 24
+  frame the stroke icons use, so both families share one centre whatever
+  the container's whole-pixel rounding. Verify with measured outlines and
+  rendered pixels (tests/qml/tst_quick_settings_alignment.qml), not by eye.
+  Add a glyph-specific optical offset only when a magnified capture shows
+  a centred ink box still reads off-centre, and never as a resolution-
+  dependent pixel constant.
 
 ## 5. Responsive Geometry & Accessibility
 

@@ -21,16 +21,46 @@ Item {
   // The shell's font, as native indicator buttons use (Style.font).
   readonly property var shellFont: Commons.Style.font
 
-  Text {
-    objectName: "strokeIconGlyph"
+  // A glyph is centred on its ink, as Omarchy's OpticalGlyph centres the
+  // native buttons' glyphs, not on its text box: a Nerd Font icon overhangs
+  // its advance (the box Qt reports is the overhang, the alignment centres
+  // the advance), and the line box adds the font's descent. The ink is the
+  // glyph's tight outline from the font's own metrics, measured a hundred
+  // times larger so whole-pixel rounding does not move its centre. The
+  // glyph keeps its font size: only its position changes.
+  readonly property int glyphPixelSize: Math.max(1, Math.round(root.size))
+  readonly property int metricsScale: 100
+  readonly property rect glyphInk: Qt.rect(glyphMetrics.tightBoundingRect.x / metricsScale,
+    glyphMetrics.tightBoundingRect.y / metricsScale,
+    glyphMetrics.tightBoundingRect.width / metricsScale,
+    glyphMetrics.tightBoundingRect.height / metricsScale)
+
+  TextMetrics {
+    id: glyphMetrics
+    font.family: glyphText.font.family
+    font.pixelSize: root.glyphPixelSize * root.metricsScale
+    text: root.glyph
+  }
+
+  // The same 24 x 24 frame the stroke icons are drawn in, centred the same
+  // way, so a glyph and a stroke icon share one centre in any container.
+  Item {
+    width: 24
+    height: 24
     anchors.centerIn: parent
     visible: root.glyph !== ""
-    text: root.glyph
-    color: root.color
-    font.family: root.shellFont ? root.shellFont.family : ""
-    font.pixelSize: Math.round(root.size)
-    horizontalAlignment: Text.AlignHCenter
-    verticalAlignment: Text.AlignVCenter
+
+    Text {
+      id: glyphText
+      objectName: "strokeIconGlyph"
+      textFormat: Text.PlainText
+      x: 12 - (root.glyphInk.x + root.glyphInk.width / 2)
+      y: 12 - (baselineOffset + root.glyphInk.y + root.glyphInk.height / 2)
+      text: root.glyph
+      color: root.color
+      font.family: root.shellFont ? root.shellFont.family : ""
+      font.pixelSize: root.glyphPixelSize
+    }
   }
 
   Shape {

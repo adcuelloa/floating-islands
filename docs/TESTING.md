@@ -104,7 +104,11 @@ CC8.6.2 cases on a 650 logical px output:
   beyond the native indicators' own and that one read.
 
 `tst_quick_settings_grid.qml` renders the dashboard's 5×2 Quick Settings in
-synthetic inactive, active and unknown states at 1.0 and 1.25 scale.
+synthetic inactive, active and unknown states at 1.0 and 1.25 scale, in a
+dark and a light palette. `tests/qml/tst_quick_settings_alignment.qml`
+measures every Quick Settings icon's ink centre in its disc, from the
+outline (font metrics, path bounds) and from the rendered pixels, at 1.0 and
+1.25, with Record and Stop.
 For private PNG captures, set `ISLANDS_QML_EVIDENCE_DIR` to an existing private
 directory outside the checkout and use `QT_SCALE_FACTOR=1.25` to render at 125%.
 
