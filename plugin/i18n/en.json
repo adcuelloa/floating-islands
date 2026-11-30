@@ -148,6 +148,7 @@
   "controlCenter.displays.refreshRate": "Refresh rate",
   "controlCenter.displays.readOnlyHint": "Read-only preview — open Display settings to apply changes.",
   "controlCenter.displays.unavailable": "Display service unavailable",
+  "controlCenter.displays.persistUnsupported": "This Omarchy version can't save display changes here. Use All display settings.",
   "controlCenter.displays.noDisplays": "No displays detected",
   "controlCenter.displays.unavailableHint": "Monitor details will appear here when the compositor reports connected displays.",
   "controlCenter.displays.openPanel": "All display settings",

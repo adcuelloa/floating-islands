@@ -148,6 +148,7 @@
   "controlCenter.displays.refreshRate": "リフレッシュレート",
   "controlCenter.displays.readOnlyHint": "読み取り専用プレビュー — 変更を適用するにはディスプレイ設定を開いてください。",
   "controlCenter.displays.unavailable": "ディスプレイサービスが利用できません",
+  "controlCenter.displays.persistUnsupported": "このバージョンの Omarchy ではここでディスプレイの変更を保存できません。すべてのディスプレイ設定を使用してください。",
   "controlCenter.displays.noDisplays": "ディスプレイが検出されません",
   "controlCenter.displays.unavailableHint": "コンポジタが接続中のディスプレイを報告すると詳細が表示されます。",
   "controlCenter.displays.openPanel": "すべてのディスプレイ設定",

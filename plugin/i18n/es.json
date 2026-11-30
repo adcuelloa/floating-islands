@@ -148,6 +148,7 @@
   "controlCenter.displays.refreshRate": "Frecuencia de actualización",
   "controlCenter.displays.readOnlyHint": "Vista previa de solo lectura — abre Ajustes de pantalla para aplicar cambios.",
   "controlCenter.displays.unavailable": "Servicio de pantallas no disponible",
+  "controlCenter.displays.persistUnsupported": "Esta versión de Omarchy no puede guardar aquí los cambios de pantalla. Usa Toda la configuración de pantalla.",
   "controlCenter.displays.noDisplays": "No se detectaron pantallas",
   "controlCenter.displays.unavailableHint": "Los detalles del monitor aparecerán aquí cuando el compositor informe pantallas conectadas.",
   "controlCenter.displays.openPanel": "Toda la configuración de pantalla",

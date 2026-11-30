@@ -58,6 +58,10 @@ Column {
   readonly property bool txActive: !!provider && provider.txActive === true
   readonly property int txCountdown: provider && provider.txCountdown !== undefined ? Number(provider.txCountdown) : 0
   readonly property string txError: provider && provider.txError ? String(provider.txError) : ""
+  // What the banner shows: a translated message where the helper's code has
+  // one (an Omarchy without the persist helpers), else the helper's message.
+  readonly property string txErrorText: txError !== "" && provider && provider.txErrorCode === "persist-unsupported"
+    ? root.strings.t("controlCenter.displays.persistUnsupported") : txError
   readonly property bool txPendingConfirm: txState === "pendingConfirm"
   readonly property bool txBusy: txState === "applying" || txState === "confirming" || txState === "reverting"
   readonly property bool editsLocked: txPendingConfirm || txBusy || txReconciling || txActive || txState === "unknown"
@@ -470,7 +474,7 @@ Column {
     border.color: root.theme.dangerText
 
     Accessible.role: Accessible.AlertMessage
-    Accessible.name: root.txError
+    Accessible.name: root.txErrorText
 
     Text {
       id: txErrorText
@@ -481,7 +485,7 @@ Column {
       anchors.rightMargin: Math.round(8 * root.s)
       textFormat: Text.PlainText
       wrapMode: Text.WordWrap
-      text: root.txError
+      text: root.txErrorText
       color: root.theme.dangerText
       font.family: root.theme.textFamily
       font.pixelSize: Math.round(11.5 * root.theme.fontScale)

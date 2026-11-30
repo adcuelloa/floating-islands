@@ -888,5 +888,73 @@ Item {
       compare(adapter.txState, "pendingConfirm")
       compare(adapter.txActive, true)
     }
+
+    function findIn(obj, name) {
+      if (!obj) return null
+      if (obj.objectName === name) return obj
+      var kids = obj.children || []
+      for (var i = 0; i < kids.length; i++) {
+        var hit = findIn(kids[i], name)
+        if (hit) return hit
+      }
+      return null
+    }
+
+    // An Omarchy without the persist helpers (4.5): the helper refuses before
+    // touching a monitor; the page shows the translated refusal, issues no
+    // further transaction command, stays editable, and Display settings is
+    // still one click away. A later failure shows its own message again.
+    function test_persist_unsupported_refusal_is_translated_and_native_settings_stay_reachable() {
+      activateAndSettleIdle()
+      page.panelId = "omarchy.monitor"
+      var requested = []
+      page.panelRequested.connect(function(id) { requested.push(id) })
+
+      verify(adapter.applyTransaction({ txId: "tx-ui-persist-1", timeoutSeconds: 15, targets: [{ name: "DP-1" }] }))
+      var ap = lastTxProc("apply")
+      verify(ap !== null && ap.running)
+      ap.stdout.text = JSON.stringify({ ok: false, code: "persist-unsupported", message: "This Omarchy version cannot save display changes; use native Display settings" })
+      ap.testExit(1)
+      tryCompare(adapter, "txState", "failed", 1000)
+      compare(adapter.txActive, false)
+      // The helper reports nothing pending; the refusal stays on screen.
+      tryVerify(function() { var s = lastTxProc("status"); return s !== null && s.running }, 1000)
+      var st = lastTxProc("status")
+      st.stdout.text = JSON.stringify({ ok: true, active: false })
+      st.testExit(0)
+      tryCompare(adapter, "txReconciling", false, 1000)
+      compare(adapter.txState, "failed")
+      compare(adapter.txErrorCode, "persist-unsupported")
+      compare(page.txErrorText, "controlCenter.displays.persistUnsupported")
+      var banner = findIn(page, "displaysTxErrorBanner")
+      verify(banner !== null && banner.visible)
+      compare(banner.Accessible.name, "controlCenter.displays.persistUnsupported")
+      compare(page.editsLocked, false)
+      for (var i = 0; i < ProcessTrap.commands.length; i++) {
+        var cmd = ProcessTrap.commands[i] || []
+        verify(!(cmd[1] === "/mock/display-tx.sh" && (cmd[2] === "confirm" || cmd[2] === "revert")), "no confirm or revert after a refusal")
+      }
+
+      var fallback = findIn(page, "displaysOpenNativePanel")
+      verify(fallback !== null && fallback.visible && fallback.enabled && fallback.activeFocusOnTab)
+      // Keyboard activation (the pointer path is test_retained_native_fallback_and_escape).
+      fallback.forceActiveFocus()
+      keyClick(Qt.Key_Return)
+      compare(requested, ["omarchy.monitor"])
+
+      verify(adapter.applyTransaction({ txId: "tx-ui-persist-2", timeoutSeconds: 15, targets: [{ name: "DP-1" }] }))
+      var ap2 = lastTxProc("apply")
+      ap2.stdout.text = JSON.stringify({ ok: false, code: "invalid-target-or-mode", message: "Target display is disconnected" })
+      ap2.testExit(1)
+      tryCompare(adapter, "txErrorCode", "invalid-target-or-mode", 1000)
+      tryVerify(function() { var s = lastTxProc("status"); return s !== null && s.running }, 1000)
+      var st2 = lastTxProc("status")
+      st2.stdout.text = JSON.stringify({ ok: true, active: false })
+      st2.testExit(0)
+      tryCompare(adapter, "txReconciling", false, 1000)
+      compare(page.txErrorText, "Target display is disconnected")
+      adapter.txError = ""
+      compare(adapter.txErrorCode, "")
+    }
   }
 }

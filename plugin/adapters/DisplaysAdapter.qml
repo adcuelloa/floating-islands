@@ -61,6 +61,11 @@ Scope {
   property int txDeadlineEpoch: 0
   property int txCountdown: 0
   property string txError: ""
+  // The helper's machine-readable code for the failure txError reports, so
+  // the page can show a translated message (persist-unsupported); any other
+  // change of txError clears it.
+  property string txErrorCode: ""
+  onTxErrorChanged: txErrorCode = ""
   property bool txReconciling: false
 
   readonly property var snapshot: Displays.buildSnapshot(root.rawDisplays, root.builtInLabel)
@@ -436,6 +441,7 @@ Scope {
       } else {
         root.txState = "failed"
         root.txError = (data && data.message) ? String(data.message) : "Display transaction failed"
+        root.txErrorCode = (data && data.code) ? String(data.code) : ""
         let stillActive = !!(data && (data.code === "revert-failed" || data.code === "lock-busy"))
         root.txActive = stillActive
         if (!stillActive) {
