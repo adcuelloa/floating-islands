@@ -785,6 +785,45 @@ Item {
       tryVerify(function() { return pendingFrames === 0 }, 5000)
     }
 
+    // Live, the Control Center setting arrives after the hosted slots exist,
+    // so each per-indicator slot first mounts in the native presentation and
+    // then turns dynamic. That switch must leave the slot's width following
+    // the native widget: the Recording button is drawn whole, centred in its
+    // slot, with its hit box the whole native button (CC8.7.6).
+    function test_dynamicEnabledAfterMount() {
+      island.replacedIds = ["omarchy.monitor"]
+      island.control = controlCenterEntry
+      island.entries = dynamicEntries
+      tryVerify(function() { return dynamicIds.every(function(id) { return dyn(id) && dyn(id).bar !== null }) })
+      settle(false, false)
+      wait(20)
+      island.dynamicIndicators = true
+      for (const id of dynamicIds) tryCompare(dyn(id), "implicitWidth", 0)
+
+      const recordingWidget = dyn("ScreenRecording")
+      activate(true, false, false)
+      tryCompare(recordingWidget, "activeIndicatorIds", ["ScreenRecording"])
+      const recording = activeButton(recordingWidget, "ScreenRecording")
+      verify(recording !== null)
+      tryVerify(function() { return cellOf(recordingWidget).contentScale === 1 }, 1000)
+      tryCompare(recordingWidget, "width", recording.width, 1000, "the native widget is as wide as its button")
+
+      const box = cellOf(recordingWidget).drawnBox()
+      const button = recording.mapToItem(null, 0, 0)
+      fuzzyCompare(button.x + recording.width / 2, box.x + box.width / 2, 0.5, "the button is centred in the drawn box")
+      const described = island.describeIndicators().buttons.filter(function(b) { return b.id === "ScreenRecording" })[0]
+      compare(described.natural, recording.width, "natural width is the native button's")
+      fuzzyCompare(described.hit.width, recording.width, 0.5, "the hit box is the whole native button")
+      const slotBox = cellOf(recordingWidget).sceneBox(recordingWidget.parent.parent)
+      fuzzyCompare(button.x + recording.width / 2, slotBox.x + slotBox.width / 2, 1, "the button is centred in its slot")
+
+      // Retirement still closes the slot completely.
+      recordingWidget.refresh()
+      settle(false, false)
+      tryCompare(recordingWidget, "implicitWidth", 0)
+      tryVerify(function() { return island.describeIndicators().shown === 0 })
+    }
+
     function test_dynamicIndependentButtons() {
       const idle = enterDynamic()
       activate(true, true, true)

@@ -610,9 +610,13 @@ Island {
 
           anchors.verticalCenter: parent.verticalCenter
           // A multi-indicator native widget keeps its fixed end at the slot's
-          // edge; a single dynamic indicator is centred like any status button.
-          anchors.horizontalCenter: cell.indicator && !cell.dynamicIndicator ? undefined : parent.horizontalCenter
-          anchors.right: cell.indicator && !cell.dynamicIndicator ? parent.right : undefined
+          // edge; a single dynamic indicator is centred like any status button
+          // (on a whole pixel, as a centring anchor would place it). Placed by
+          // x rather than by swapping right and horizontalCenter anchors: when
+          // the Control Center turns on after the slot exists, both anchors
+          // are briefly set together, Qt sizes the Loader from them, and that
+          // write drops the width binding below for good.
+          x: cell.indicator && !cell.dynamicIndicator ? parent.width - width : Math.floor((parent.width - width) / 2)
           scale: cell.contentScale
           transformOrigin: Item.Center
           active: widgetComponent !== null
