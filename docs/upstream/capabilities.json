@@ -466,7 +466,7 @@
         "approval": "open",
         "rfc": "Q7"
       },
-      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": []},
+      "compat": {"baseline": "ok", "trunk": "changed", "evidence": ["4.6.0rc1-2 and trunk 6c4608f2 (2026-11-30): the native Bluetooth panel switches power with omarchy-bluetooth on|off, which delegates to omarchy-bluetooth-power", "the Control Center still calls omarchy-bluetooth-power directly (still shipped): it works, but the ccbt parity row fails; parity deferred to the CC9 Bluetooth checkpoint"]},
       "contract_areas": ["ccbt"],
       "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/widgets/ControlCenterRadio.qml", "plugin/adapters/Connectivity.qml"],
       "blockers": [],
@@ -487,7 +487,7 @@
         "approval": "open",
         "rfc": "Q7"
       },
-      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": []},
+      "compat": {"baseline": "ok", "trunk": "changed", "evidence": ["4.6.0rc1-2 and trunk 6c4608f2 (2026-11-30): the native network panel switches Wi-Fi with omarchy-network-wifi on|off instead of writing Networking.wifiEnabled", "the Control Center still uses nmcli radio wifi (NetworkManager's exit status): it works, but the ccnet parity row fails; parity deferred to the CC9 Wi-Fi checkpoint"]},
       "contract_areas": ["ccnet"],
       "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/adapters/Connectivity.qml"],
       "blockers": [
@@ -536,7 +536,7 @@
         "approval": "open",
         "rfc": "Q7"
       },
-      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": ["4.5.0-3 ships no omarchy-hyprland-monitor-identity or -persist: display-tx.sh apply refuses with persist-unsupported before mutating and defers to native Display settings (the ccdisplays persist row fails on the baseline); 4.6.0rc1 ships both"]},
+      "compat": {"baseline": "ok", "trunk": "changed", "evidence": ["4.5.0-3 ships no omarchy-hyprland-monitor-identity or -persist: display-tx.sh apply refuses with persist-unsupported before mutating and defers to native Display settings (the ccdisplays persist row fails on the baseline); 4.6.0rc1 ships both", "4.6.0rc1-2 and trunk 6c4608f2 (2026-11-30): omarchy-brightness-display writes with brightnessctl -m set and parses the new level from that output", "the adapter confirms only the observed level: it works, but the ccbright step row fails; deferred to the CC9 brightness checkpoint"]},
       "contract_areas": ["ccbright", "ccdisplays"],
       "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/adapters/BrightnessAdapter.qml", "plugin/adapters/DisplaysAdapter.qml", "plugin/logic/Displays.mjs", "plugin/widgets/ControlCenterDisplaysPage.qml", "plugin/scripts/display-tx.sh"],
       "blockers": [
