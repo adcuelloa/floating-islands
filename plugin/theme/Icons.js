@@ -100,9 +100,10 @@ function forKind(kind) {
 // Control Center icons (standardized on Lucide 1.79.0 for consistent geometry).
 // Lucide `sliders-horizontal` (ISC).
 var controlCenter = { stroke: "M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3" }
-// Compact two-toggle Control Center symbol: original to this project, drawn
-// on Lucide's 24x24 grid (no upstream path; MIT, LICENSE;
-// optically centered at 12,12 with 17x17 viewBox footprint -> ~11.3px at 16px).
+// Compact two-toggle Control Center symbol on a 24x24 grid. Origin not
+// established (no recorded source; matches no Lucide icon): see
+// docs/LICENSING.md. Optically centered at 12,12 with a 17x17 footprint
+// (~11.3px at 16px).
 var controlCenterToggles = {
   stroke: "M7 3.5h10a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 1 0-7z" +
           "M7 13.5h10a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 1 0-7z",
