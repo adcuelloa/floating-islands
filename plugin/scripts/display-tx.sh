@@ -651,6 +651,13 @@ cmd_apply() {
     die_json "unsupported-mode-mutation" "Mirror and Single display modes must be changed through native Display settings"
   fi
 
+  # Confirmation persists through Omarchy's identity-keyed helpers, which
+  # Omarchy 4.5 does not ship. Without them a confirm could only fail and
+  # revert, so refuse before arming the watchdog or touching any monitor.
+  if ! command -v omarchy-hyprland-monitor-identity >/dev/null 2>&1 || ! command -v omarchy-hyprland-monitor-persist >/dev/null 2>&1; then
+    die_json "persist-unsupported" "This Omarchy version cannot save display changes; use native Display settings"
+  fi
+
   acquire_lock normal
 
   if [[ -f $ACTIVE_FILE ]]; then

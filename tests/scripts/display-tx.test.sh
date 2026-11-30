@@ -517,5 +517,22 @@ assert_eq "$rc" "1" "deadline exhaustion during settling aborts"
 assert_eq "$(jq -r '.code' <<<"$out")" "tx-expired" "deadline exhaustion reports tx-expired without extending deadline"
 assert_eq "$(jq -r '.revertReason' "$DISPLAY_TX_DIR/tx-case-17/state.json")" "expired" "state records expired revertReason"
 
+echo "=== 18. Without Omarchy's persist helpers (4.5) apply refuses before mutating ==="
+setup_env case18
+rm -f "$MOCK_DIR/bin/omarchy-hyprland-monitor-identity" "$MOCK_DIR/bin/omarchy-hyprland-monitor-persist"
+# Hide a host's own helpers too: every /usr/bin tool except those two.
+mkdir -p "$MOCK_DIR/sysbin"
+find /usr/bin -mindepth 1 -maxdepth 1 ! -name omarchy-hyprland-monitor-identity ! -name omarchy-hyprland-monitor-persist \
+  -exec ln -s {} "$MOCK_DIR/sysbin/" \;
+set +e
+out=$(PATH="$MOCK_DIR/bin:$MOCK_DIR/sysbin" bash "$MOCK_DIR/plugin_copy/display-tx.sh" apply --json "$PAYLOAD_EXTERNAL")
+rc=$?
+set -e
+assert_eq "$rc" "1" "apply without persist helpers rejected"
+assert_eq "$(jq -r '.code' <<<"$out")" "persist-unsupported" "reports persist-unsupported"
+assert_eq "$(wc -l <"$MOCK_DIR/eval.log")" "0" "zero hyprctl eval calls without persist helpers"
+assert_eq "$(wc -l <"$MOCK_DIR/watchdog.log")" "0" "no watchdog armed without persist helpers"
+assert_eq "$(ls -A "$DISPLAY_TX_DIR")" "" "no lock, active marker or transaction state written without persist helpers"
+
 echo "=== Summary: $PASS passed, $FAIL failed ==="
 (( FAIL == 0 ))

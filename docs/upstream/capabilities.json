@@ -536,7 +536,7 @@
         "approval": "open",
         "rfc": "Q7"
       },
-      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": []},
+      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": ["4.5.0-3 ships no omarchy-hyprland-monitor-identity or -persist: display-tx.sh apply refuses with persist-unsupported before mutating and defers to native Display settings (the ccdisplays persist row fails on the baseline); 4.6.0rc1 ships both"]},
       "contract_areas": ["ccbright", "ccdisplays"],
       "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/adapters/BrightnessAdapter.qml", "plugin/adapters/DisplaysAdapter.qml", "plugin/logic/Displays.mjs", "plugin/widgets/ControlCenterDisplaysPage.qml", "plugin/scripts/display-tx.sh"],
       "blockers": [
