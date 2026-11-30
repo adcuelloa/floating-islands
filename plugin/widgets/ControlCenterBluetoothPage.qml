@@ -132,21 +132,21 @@ Column {
     if (radioToggle.enabled) out.push(radioToggle)
     if (scanButton.visible && scanButton.enabled) out.push(scanButton)
     for (i = 0; i < connectedRepeater.count; i++) {
-      var cr = connectedRepeater.itemAt(i)
+      var cr = connectedRepeater.itemAt(i) as DeviceRowItem
       if (cr && cr.visible) {
         if (cr.mainButton && cr.mainButton.enabled) out.push(cr.mainButton)
         if (cr.forgetButton && cr.forgetButton.visible && cr.forgetButton.enabled) out.push(cr.forgetButton)
       }
     }
     for (i = 0; i < knownRepeater.count; i++) {
-      var kr = knownRepeater.itemAt(i)
+      var kr = knownRepeater.itemAt(i) as DeviceRowItem
       if (kr && kr.visible) {
         if (kr.mainButton && kr.mainButton.enabled) out.push(kr.mainButton)
         if (kr.forgetButton && kr.forgetButton.visible && kr.forgetButton.enabled) out.push(kr.forgetButton)
       }
     }
     for (i = 0; i < discoveredRepeater.count; i++) {
-      var dr = discoveredRepeater.itemAt(i)
+      var dr = discoveredRepeater.itemAt(i) as DeviceRowItem
       if (dr && dr.visible && dr.mainButton && dr.mainButton.enabled) out.push(dr.mainButton)
     }
     if (moreButton.visible && moreButton.enabled) out.push(moreButton)

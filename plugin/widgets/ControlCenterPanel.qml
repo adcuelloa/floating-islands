@@ -44,10 +44,12 @@ KeyboardPanel {
   borderSpec: panel.theme ? Commons.Border.flat(panel.theme.border, 1) : Commons.Border.none()
   // Adaptive dimensions: compact dashboard width, expanding smoothly when a
   // detail page requests more width/height (leftward for right-anchored bars).
-  contentWidth: panel.fittedContentWidth(
-    panel.loadedContent && panel.loadedContent.preferredWidth > 0
-      ? panel.loadedContent.preferredWidth
+  contentWidth: {
+    const view = panel.loadedContent as ControlCenterView
+    return panel.fittedContentWidth(view && view.preferredWidth > 0
+      ? view.preferredWidth
       : Model.cardWidth(panel.screenW, s))
+  }
   contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
   focusTarget: panel.loadedContent
 

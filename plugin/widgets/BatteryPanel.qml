@@ -26,10 +26,12 @@ KeyboardPanel {
   gap: theme ? theme.m.panelGap : 8
   padding: Math.round(12 * s)
   borderSpec: panel.theme ? Commons.Border.flat(panel.theme.border, 1) : Commons.Border.none()
-  contentWidth: panel.fittedContentWidth(
-    panel.loadedContent && panel.loadedContent.preferredWidth > 0
-      ? panel.loadedContent.preferredWidth
+  contentWidth: {
+    const view = panel.loadedContent as BatteryPowerView
+    return panel.fittedContentWidth(view && view.preferredWidth > 0
+      ? view.preferredWidth
       : Model.cardWidth(panel.screenW, s))
+  }
   contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
   focusTarget: panel.loadedContent
 

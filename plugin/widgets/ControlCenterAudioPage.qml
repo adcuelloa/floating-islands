@@ -57,7 +57,7 @@ Column {
       if (srcItem && srcItem.visible && srcItem.enabled) out.push(srcItem)
     }
     for (i = 0; i < streamRepeater.count; i++) {
-      var st = streamRepeater.itemAt(i)
+      var st = streamRepeater.itemAt(i) as StreamRow
       if (st && st.visible) {
         if (st.muteBtn && st.muteBtn.enabled) out.push(st.muteBtn)
         if (st.volSlider && st.volSlider.enabled) out.push(st.volSlider)
@@ -65,6 +65,102 @@ Column {
     }
     if (moreButton.visible && moreButton.enabled) out.push(moreButton)
     return out
+  }
+
+  // An application stream's row. Typed, so controls() reaches its mute
+  // button and slider through StreamRow rather than an untyped Item.
+  component StreamRow: Column {
+    id: streamRow
+
+    required property var modelData
+    readonly property alias muteBtn: streamMute
+    readonly property alias volSlider: streamSlider
+    readonly property string streamStatus: modelData.muted
+      ? root.strings.t("controlCenter.muted")
+      : Model.percent(modelData.volume) + "%"
+
+    spacing: Math.round(4 * root.s)
+
+    Item {
+      width: parent.width
+      height: Math.max(streamName.implicitHeight, streamMute.implicitHeight, streamPct.implicitHeight)
+
+      Text {
+        id: streamName
+        anchors.left: parent.left
+        anchors.right: streamMute.left
+        anchors.rightMargin: Math.round(8 * root.s)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        text: streamRow.modelData.label
+        color: root.theme.foreground
+        font.family: root.theme.textFamily
+        font.pixelSize: Math.round(12 * root.theme.fontScale)
+        font.weight: Font.Medium
+      }
+
+      IslandButton {
+        id: streamMute
+        objectName: "audioStreamMute_" + streamRow.modelData.id
+        anchors.right: streamPct.left
+        anchors.rightMargin: Math.round(6 * root.s)
+        anchors.verticalCenter: parent.verticalCenter
+        theme: root.theme
+        minimumWidth: Math.round(22 * root.s)
+        implicitHeight: Math.round(22 * root.s)
+        radius: Math.round(11 * root.s)
+        horizontalPadding: 0
+        restColor: root.theme.raised
+        active: streamRow.modelData.muted
+        showFocus: activeFocus && root.keyboardShown
+        enabled: streamRow.modelData.available !== false
+        activeFocusOnTab: enabled
+        accessibleName: streamRow.modelData.label + " · " + root.strings.t("controlCenter.mute")
+        Accessible.role: Accessible.CheckBox
+        Accessible.checkable: enabled
+        Accessible.checked: streamRow.modelData.muted
+        onClicked: function(button) { if (button === Qt.LeftButton && root.provider) root.provider.toggleStreamMute(streamRow.modelData.node) }
+        Keys.onPressed: function(event) {
+          if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (root.provider) root.provider.toggleStreamMute(streamRow.modelData.node)
+            event.accepted = true
+          }
+        }
+
+        StrokeIcon {
+          icon: streamRow.modelData.muted ? Icons.speakerMuted : Icons.speaker
+          size: Math.round(13 * root.s)
+          color: streamRow.modelData.muted ? root.theme.accentForeground : root.theme.foreground
+        }
+      }
+
+      Text {
+        id: streamPct
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: streamRow.streamStatus
+        color: root.theme.secondaryText
+        font.family: root.theme.monoFamily
+        font.pixelSize: Math.round(11 * root.theme.fontScale)
+      }
+    }
+
+    ControlCenterSlider {
+      id: streamSlider
+      objectName: "audioStreamSlider_" + streamRow.modelData.id
+      width: parent.width
+      theme: root.theme
+      icon: streamRow.modelData.muted ? Icons.speakerMuted : Icons.speaker
+      value: streamRow.modelData.volume
+      mutedFill: streamRow.modelData.muted
+      enabled: streamRow.modelData.available !== false
+      keyboardShown: root.keyboardShown
+      accessibleName: streamRow.modelData.label
+      valueText: streamRow.streamStatus
+      onMoved: function(value) { if (root.provider) root.provider.setStreamVolume(streamRow.modelData.node, value) }
+    }
   }
 
   component DeviceOption: IslandButton {
@@ -442,99 +538,8 @@ Column {
         id: streamRepeater
         model: root.streams
 
-        Column {
-          id: streamRow
-
-          required property var modelData
-          readonly property alias muteBtn: streamMute
-          readonly property alias volSlider: streamSlider
-          readonly property string streamStatus: modelData.muted
-            ? root.strings.t("controlCenter.muted")
-            : Model.percent(modelData.volume) + "%"
-
+        StreamRow {
           width: appsCol.width
-          spacing: Math.round(4 * root.s)
-
-          Item {
-            width: parent.width
-            height: Math.max(streamName.implicitHeight, streamMute.implicitHeight, streamPct.implicitHeight)
-
-            Text {
-              id: streamName
-              anchors.left: parent.left
-              anchors.right: streamMute.left
-              anchors.rightMargin: Math.round(8 * root.s)
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: streamRow.modelData.label
-              color: root.theme.foreground
-              font.family: root.theme.textFamily
-              font.pixelSize: Math.round(12 * root.theme.fontScale)
-              font.weight: Font.Medium
-            }
-
-            IslandButton {
-              id: streamMute
-              objectName: "audioStreamMute_" + streamRow.modelData.id
-              anchors.right: streamPct.left
-              anchors.rightMargin: Math.round(6 * root.s)
-              anchors.verticalCenter: parent.verticalCenter
-              theme: root.theme
-              minimumWidth: Math.round(22 * root.s)
-              implicitHeight: Math.round(22 * root.s)
-              radius: Math.round(11 * root.s)
-              horizontalPadding: 0
-              restColor: root.theme.raised
-              active: streamRow.modelData.muted
-              showFocus: activeFocus && root.keyboardShown
-              enabled: streamRow.modelData.available !== false
-              activeFocusOnTab: enabled
-              accessibleName: streamRow.modelData.label + " · " + root.strings.t("controlCenter.mute")
-              Accessible.role: Accessible.CheckBox
-              Accessible.checkable: enabled
-              Accessible.checked: streamRow.modelData.muted
-              onClicked: function(button) { if (button === Qt.LeftButton && root.provider) root.provider.toggleStreamMute(streamRow.modelData.node) }
-              Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                  if (root.provider) root.provider.toggleStreamMute(streamRow.modelData.node)
-                  event.accepted = true
-                }
-              }
-
-              StrokeIcon {
-                icon: streamRow.modelData.muted ? Icons.speakerMuted : Icons.speaker
-                size: Math.round(13 * root.s)
-                color: streamRow.modelData.muted ? root.theme.accentForeground : root.theme.foreground
-              }
-            }
-
-            Text {
-              id: streamPct
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              text: streamRow.streamStatus
-              color: root.theme.secondaryText
-              font.family: root.theme.monoFamily
-              font.pixelSize: Math.round(11 * root.theme.fontScale)
-            }
-          }
-
-          ControlCenterSlider {
-            id: streamSlider
-            objectName: "audioStreamSlider_" + streamRow.modelData.id
-            width: parent.width
-            theme: root.theme
-            icon: streamRow.modelData.muted ? Icons.speakerMuted : Icons.speaker
-            value: streamRow.modelData.volume
-            mutedFill: streamRow.modelData.muted
-            enabled: streamRow.modelData.available !== false
-            keyboardShown: root.keyboardShown
-            accessibleName: streamRow.modelData.label
-            valueText: streamRow.streamStatus
-            onMoved: function(value) { if (root.provider) root.provider.setStreamVolume(streamRow.modelData.node, value) }
-          }
         }
       }
     }
