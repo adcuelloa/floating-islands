@@ -307,10 +307,10 @@ jobs:
             gid=$(id -g)
             sudo install -d -m 700 -o "$uid" -g "$gid" "/run/user/$uid"
 
-            echo "=== preflight unprivileged bwrap (isolated.sh flags + fd 9) ==="
+            echo "=== preflight unprivileged bwrap (isolated.sh flags + fd 7) ==="
             probe_log=$(mktemp /tmp/islands-preflight.XXXXXX)
             trap 'rm -f "$probe_log"' EXIT
-            exec 9>>"$probe_log"
+            exec 7>>"$probe_log"
 
             run_probe() {
               bwrap --ro-bind / / --dev /dev --proc /proc \
@@ -330,16 +330,16 @@ jobs:
               test ! -w /usr &&
               : > /tmp/.bwrap-rw &&
               : > "'"/run/user/$uid"'/.bwrap-rw" &&
-              echo "preflight-fd9-ok" >&9
+              echo "preflight-fd7-ok" >&7
             '; then
-              echo "::error title=sandbox BLOCKED::unprivileged bwrap failed ro-root / tmpfs / fd-9 probe"
+              echo "::error title=sandbox BLOCKED::unprivileged bwrap failed ro-root / tmpfs / fd-7 probe"
               exit 1
             fi
-            if ! grep -qx 'preflight-fd9-ok' "$probe_log"; then
-              echo "::error title=sandbox BLOCKED::fd 9 did not report to parent-owned log"
+            if ! grep -qx 'preflight-fd7-ok' "$probe_log"; then
+              echo "::error title=sandbox BLOCKED::fd 7 did not report to parent-owned log"
               exit 1
             fi
-            echo "preflight: PASS (bwrap-userns-restrict active, namespaces/ro-root/tmpfs/fd-9 verified)"
+            echo "preflight: PASS (bwrap-userns-restrict active, namespaces/ro-root/tmpfs/fd-7 verified)"
           } 2>&1 | tee "$LOGS/preflight.log"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

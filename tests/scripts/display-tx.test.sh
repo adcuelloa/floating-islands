@@ -534,5 +534,5 @@ assert_eq "$(wc -l <"$MOCK_DIR/eval.log")" "0" "zero hyprctl eval calls without 
 assert_eq "$(wc -l <"$MOCK_DIR/watchdog.log")" "0" "no watchdog armed without persist helpers"
 assert_eq "$(ls -A "$DISPLAY_TX_DIR")" "" "no lock, active marker or transaction state written without persist helpers"
 
-echo "=== Summary: $PASS passed, $FAIL failed ==="
+echo "display-tx: $PASS passed, $FAIL failed"
 (( FAIL == 0 ))
