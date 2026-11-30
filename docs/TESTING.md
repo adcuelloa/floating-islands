@@ -21,13 +21,21 @@ Stages executed in order:
 | Plugin validation | `omarchy-plugin-validate` | `plugin/manifest.json` schema, plugin ID rules, entry points |
 | QML imports | `tests/imports.sh` | Every QML import resolves and stays within the declared allowlist |
 | Static lint | `tests/lint.sh` | `qmllint` against installed `qs` modules with `tests/lint-allowlist.txt` |
-| Upstream contract | `tests/contract/check-contract.sh` | Symbol-level check of every Omarchy/Quickshell/Hyprland API in `tests/contract/contract.tsv` |
-| Contract self-test | `tests/contract/self-test.sh` | Proves unrelated upstream edits pass and simulated symbol removals fail |
+| Upstream contract | `tests/contract/check-contract.sh` | Symbol-level check of every Omarchy/Quickshell/Hyprland API in `tests/contract/contract.tsv`; a missing newer-upstream capability (`F+` row) is reported `ABSENT`, not failed |
+| Contract self-test | `tests/contract/self-test.sh` | Proves unrelated upstream edits pass, simulated symbol removals fail, and capability rows are `ABSENT` when missing, required by `--capabilities`, and checked for incompatible changes |
 | Pure JS unit tests | `node --test tests/unit/*.test.mjs` | Layout geometry, tiers, routes, hosting reconciliation, calendar/media, Control Center logic, theme contrast, upstream capability inventory (schema, states, references against the installed Omarchy tree), read-only upstream watcher and aggregation (detectors, ranges, state validation, report schema, correlation, safe rendering; synthetic fixtures only) |
 | Static type checks | `tests/typecheck.sh` | Strict TypeScript `checkJs` (`tsc --noEmit`) over Qt-executed `.mjs` modules (`tsconfig.qml.json`) and Node test consumers (`tsconfig.node.json`), plus isolated negative checks |
 | Offscreen QML tests | `tests/qml/run.sh` | `qmltestrunner` offscreen component tests with service stubs; fails on unexpected stderr/warnings |
+| Native indicators | `ISLANDS_NATIVE_INDICATOR_TEST=1 tests/qml/run.sh` | The installed Omarchy's own indicator widget, staged offscreen (see below) |
 | Sandbox script tests | `tests/scripts/isolated.sh tests/scripts/sandbox.test.sh` | Bubblewrap-isolated tests of `install.sh`, `activate.sh`, `rollback.sh`, `uninstall.sh`, `branch-test.sh`, TTY fallback, and atomic `shell.json` edits |
+| Display transaction | `tests/scripts/isolated.sh tests/scripts/display-tx.test.sh` (with `ISLANDS_TRIPWIRE_EXTRA`) | `plugin/scripts/display-tx.sh` against mocked `hyprctl`, watchdog and monitor helpers in temporary state: apply, confirm, revert, recovery, timeouts and the `persist-unsupported` refusal. The sandbox also traps `systemctl` and Omarchy's monitor helpers |
 | Privacy gate | `tests/privacy.sh` | Blocks current username, home path, hostname, email-shaped text, or key-shaped text |
+
+### CI-only checks
+
+- **Newer-upstream capabilities:** `check-contract.sh --capabilities` against an extracted, sha256-pinned Omarchy `4.6.0rc1-2` tree (never installed or executed) requires every `F+` row.
+- **Isolation tripwire:** `isolated.sh` reports through descriptor 7. Descriptor 9 would collide with `display-tx.sh`'s lock, which closes it for its children and would silence a report.
+- **Count guard:** `.github/ci/counts.sh` checks every stage's inventory. On the baseline, the contract count is the required rows only (`F+` rows are absent there); `capabilities` counts the `F+` rows on 4.6.0rc1; `displaytx` counts the display transaction checks.
 
 ## Running Subsets Without Omarchy Installed
 
@@ -45,7 +53,9 @@ Type checking uses development-only pinned `devDependencies` (`package.json` / `
 ## Installed Native Indicator Fixture
 
 Run `ISLANDS_NATIVE_INDICATOR_TEST=1 tests/qml/run.sh` with the desired Omarchy
-tree at `OMARCHY_PATH`. The fixture stages the real indicator widget, its seven
+tree at `OMARCHY_PATH`. `run-all.sh` runs it against the installed tree; CI
+runs it against the 4.5.0-3 baseline (no outward idle reveal zone) and an
+extracted Omarchy 4.6.0rc1 tree (with it). The fixture stages the real indicator widget, its seven
 indicators, and their native button components. It substitutes synthetic
 services and subprocess results. It never executes a native action. It covers
 native reveal, click and tooltip delivery, refresh fan-out, service and widget

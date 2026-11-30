@@ -28,6 +28,7 @@ pinned=(
   "$ARCHIVE/q/qt6-declarative/qt6-declarative-6.12.0-2-x86_64.pkg.tar.zst           8072d884df0d344d31a3f56e75feece93013cc20077626327ca8cde3779045bd"
   "$OMARCHY_REPO/omarchy-settings-4.5.0-3-x86_64.pkg.tar.zst                        14a4f0cae0717df80fe2c08e7a3b0ba37b3935f09b31904d94c25b6baa141a87"
   "$OMARCHY_REPO/ttf-jetbrains-mono-nerd-basic-3.5.1-2-any.pkg.tar.zst              c574e6266139fd24f668301d39d9faab386d7041ad3952b3012a2480e09cff0c"
+  "$OMARCHY_REPO/omarchy-4.6.0rc1-2-x86_64.pkg.tar.zst                              65eae97fc8bbca82c06c78fdc9b0ce1ac73fe10c38b2cb94a2c33b00ffa405ed"
 )
 # Versions the test steps rely on; checked after installation.
 expect_versions="omarchy 4.5.0-3
@@ -95,6 +96,20 @@ bsdtar -xf "${files[3]}" -C / \
   etc/fonts/conf.d/50-omarchy.conf \
   usr/share/fonts/omarchy
 fc-cache -f
+
+# Omarchy 4.6.0rc1, for the newer-upstream capability checks only: extracted
+# (never installed, never executed) to $UPSTREAM_46. Its absolute symlinks
+# (share/omarchy/bin -> /usr/bin) are pointed inside the extraction so no
+# check reads the installed 4.5.0-3 by accident.
+UPSTREAM_46=/opt/omarchy-4.6.0rc1
+rm -rf "$UPSTREAM_46"
+mkdir -p "$UPSTREAM_46"
+bsdtar -xf "${files[5]}" -C "$UPSTREAM_46" usr
+while IFS= read -r -d '' link; do
+  target=$(readlink "$link")
+  [[ $target == /* ]] && ln -sfn "$UPSTREAM_46$target" "$link"
+done < <(find "$UPSTREAM_46" -type l -print0)
+[[ -f $UPSTREAM_46/usr/share/omarchy/shell/plugins/bar/widgets/Indicators.qml ]] || { echo "bootstrap: 4.6.0rc1 extraction incomplete" >&2; exit 1; }
 
 actual=$(pacman -Q omarchy quickshell qt6-base qt6-declarative pnpm)
 if [[ $actual != "$expect_versions" ]]; then

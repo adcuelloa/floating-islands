@@ -183,6 +183,10 @@ jobs:
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         timeout-minutes: 5
         run: runuser -u "$CI_USER" -- tests/contract/self-test.sh 2>&1 | tee "$LOGS/self-test.log"
+      - name: newer-upstream capabilities (Omarchy 4.6.0rc1, extracted)
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        timeout-minutes: 2
+        run: runuser -u "$CI_USER" -- env OMARCHY_PATH=/opt/omarchy-4.6.0rc1/usr/share/omarchy tests/contract/check-contract.sh --capabilities 2>&1 | tee "$LOGS/capabilities.log"
       - name: unit tests (node)
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         timeout-minutes: 5
@@ -203,6 +207,14 @@ jobs:
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         timeout-minutes: 10
         run: runuser -u "$CI_USER" -- tests/qml/run.sh 2>&1 | tee "$LOGS/qml.log"
+      - name: native indicators (baseline 4.5.0-3, offscreen)
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        timeout-minutes: 10
+        run: runuser -u "$CI_USER" -- env ISLANDS_NATIVE_INDICATOR_TEST=1 tests/qml/run.sh 2>&1 | tee "$LOGS/native.log"
+      - name: native indicators (Omarchy 4.6.0rc1, extracted, offscreen)
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        timeout-minutes: 10
+        run: runuser -u "$CI_USER" -- env ISLANDS_NATIVE_INDICATOR_TEST=1 OMARCHY_PATH=/opt/omarchy-4.6.0rc1/usr/share/omarchy tests/qml/run.sh 2>&1 | tee "$LOGS/native46.log"
       - name: privacy
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         timeout-minutes: 2
@@ -217,7 +229,7 @@ jobs:
         run: runuser -u "$CI_USER" -- .github/ci/retry.test.sh 2>&1 | tee "$LOGS/retry-self-test.log"
       - name: test counts
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        run: .github/ci/counts.sh "$LOGS" node=204 qml=481 contract=289
+        run: .github/ci/counts.sh "$LOGS" node=205 qml=481 native=53 native46=53 contract=287 capabilities=3
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -350,8 +362,15 @@ jobs:
       - name: install / settings / rollback (sandbox, isolated)
         timeout-minutes: 10
         run: tests/scripts/isolated.sh tests/scripts/sandbox.test.sh 2>&1 | tee "$LOGS/sandbox.log"
+      - name: display transaction (isolated)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          ISLANDS_TRIPWIRE_EXTRA: systemctl omarchy-hyprland-monitor-persist omarchy-hyprland-monitor-identity omarchy-hyprland-monitor-clamshell
+        run: tests/scripts/isolated.sh tests/scripts/display-tx.test.sh 2>&1 | tee "$LOGS/displaytx.log"
       - name: test counts
-        run: .github/ci/counts.sh "$LOGS" sandbox=263
+        if: ${{ !cancelled() }}
+        run: .github/ci/counts.sh "$LOGS" sandbox=263 displaytx=85
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
