@@ -206,4 +206,4 @@ Floating Islands is being built as a community-driven open-source project before
 
 Built for the [Omarchy](https://omarchy.org) shell (MIT), implementing its public bar and widget-hosting contracts. Documentation screenshots show standard Omarchy `4.5.0-3` desktop UI and minimal backgrounds shipped in the MIT-licensed `omarchy` package (`omarchy.webp` and `1-color-fade.webp`).
 
-Licensed under **MIT** ([LICENSE](LICENSE), `Copyright (c) 2026 Floating Islands contributors`), with pinned Lucide (`1.79.0`) interface icon notices (ISC and applicable Feather MIT) in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). See [docs/LICENSING.md](docs/LICENSING.md) for detailed provenance and design-token records.
+Licensed under **MIT** ([LICENSE](LICENSE), `Copyright (c) 2026 Floating Islands contributors`), with pinned Lucide (`1.79.0`, and `0.469.0` for six icons) interface icon notices (ISC and applicable Feather MIT) in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). See [docs/LICENSING.md](docs/LICENSING.md) for detailed provenance and design-token records.
