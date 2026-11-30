@@ -83,8 +83,13 @@ ci_pacman_retry "$deadline" 120 -- -U --noconfirm "${files[4]}"
 # script overwrites /etc/os-release, /etc/nsswitch.conf, /etc/security/faillock.conf,
 # /etc/plymouth/plymouthd.conf, /etc/skel/.bashrc and manages sudoers grants,
 # so extract only the verified upstream trees directly rather than running pacman -U.
+# The native menu (Setup › Security route) and the passwordless-sudo helper
+# (its indicator refresh) are read by contract rows only, never executed.
 bsdtar -xf "${files[3]}" -C / \
   usr/share/omarchy/default/hypr \
+  usr/share/omarchy/default/omarchy/omarchy-menu.jsonc \
+  usr/share/omarchy/bin/omarchy-sudo-passwordless \
+  usr/bin/omarchy-sudo-passwordless \
   usr/share/omarchy/config/omarchy/shell.json \
   usr/share/fontconfig/conf.avail/50-omarchy.conf \
   etc/fonts/conf.d/50-omarchy.conf \

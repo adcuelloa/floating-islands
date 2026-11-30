@@ -18,6 +18,8 @@ fresh_copy() {
   mkdir -p "$work/omarchy/default"
   cp -R "$OMARCHY/shell" "$OMARCHY/bin" "$work/omarchy/"
   cp -R "$OMARCHY/default/hypr" "$work/omarchy/default/"
+  # The native menu (contract rows for the Setup › Security route).
+  if [[ -d $OMARCHY/default/omarchy ]]; then cp -R "$OMARCHY/default/omarchy" "$work/omarchy/default/"; fi
   cp -R "$QS" "$work/qs"
 }
 
