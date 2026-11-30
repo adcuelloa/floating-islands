@@ -468,7 +468,7 @@ only reads it again.
   - A click re-reads the status and acts only if it still matches what the
     tile showed. A stop's exit code is not taken as the state: it is read
     again.
-  - *Ordering (CC8.6.5, CC8.6.7, CC8.6.9).* An *observation* is a change in
+  - *Ordering (CC8.6.5, CC8.6.7, CC8.6.9, CC8.6.11).* An *observation* is a change in
     whether the native indicator reports active, either way and across
     hosting changes (an indicator hosted already active counts; its first
     inactive value does not). Active is authoritative; not reported active
@@ -483,6 +483,8 @@ only reads it again.
     | Read ends, superseded | Establishes and authorises nothing: a newer active stays, otherwise unknown with confirmation pending |
     | Read (or its command) fails, times out or fails to start, superseded | Changes nothing the newer observation set (a newer active stays; a newer pending confirmation stays); authorises nothing |
     | Read (or its command) fails, times out or fails to start, not superseded | Unknown; authorises nothing; drops pending confirmation (no retry) |
+    | Authorised command exits (any code) or fails to start, superseded | Released by the same rule: its failure is not shown over the newer state; a stop that ran is still read back once (coalesced with the newer confirmation) |
+    | Authorised command exits or fails to start, not superseded | Its failure shows; the state stays as read (an exit code is not the state); a stop that ran is read back once |
     | Late exit after a timeout or deactivation | Ignored (Quickshell only sends SIGTERM; `running` stays true until the exit, so nothing starts before it); then a click queued behind it gets its own read, otherwise pending confirmation runs |
     | Adapter free again | A pending confirmation reads once, coalesced with any running read |
 

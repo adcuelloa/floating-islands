@@ -160,6 +160,28 @@ Scope {
     root._confirmPending = false
   }
 
+  // How the authorised command ends: it exited (`ran`), successfully or
+  // not, or failed to start. (A timeout is abandonRecording.) Superseded,
+  // the read rule releases it: its outcome, failure included, is older than
+  // the state shown and is not reported over it. Current, its failure shows;
+  // its exit is not the recorder's state, which stays as read. A stop that
+  // ran is read back once this process has finished (coalesced with any
+  // pending confirmation); otherwise pending confirmation runs.
+  function finishRecordingCommand(ok, ran) {
+    const stopRan = root._recordingPhase === "stop" && ran
+    if (root.recordingSuperseded()) {
+      root.abandonRecording()
+    } else {
+      root._recordingExited = true
+      recordingTimeout.stop()
+      root.recordingError = !ok
+      root.recordingBusy = false
+      root._recordingPhase = "idle"
+      if (!stopRan) Qt.callLater(root.confirmRecording)
+    }
+    if (stopRan) Qt.callLater(root.readRecording)
+  }
+
   // An ambiguous observation's confirmation, once nothing else runs.
   function confirmRecording() {
     if (root._confirmPending) root.readRecording()
@@ -422,28 +444,11 @@ Scope {
         root.resumeRecording()
         return
       }
-      root._recordingExited = true
-      recordingTimeout.stop()
-      var phase = root._recordingPhase
-      var ok = exitStatus === 0 && exitCode === 0
-      root.recordingError = !ok
-      root.recordingBusy = false
-      root._recordingPhase = "idle"
-      // A stop's exit code is not the recorder's state: read it, once this
-      // process has finished. An observation during the command that needs
-      // confirming is read then too.
-      if (phase === "stop") Qt.callLater(root.readRecording)
-      else Qt.callLater(root.confirmRecording)
+      root.finishRecordingCommand(exitStatus === 0 && exitCode === 0, true)
     }
     onRunningChanged: {
-      if (!running && !root._recordingExited && (root._recordingPhase === "stop" || root._recordingPhase === "menu")) {
-        recordingTimeout.stop()
-        root._recordingExited = true
-        root.recordingError = true
-        root.recordingBusy = false
-        root._recordingPhase = "idle"
-        Qt.callLater(root.confirmRecording)
-      }
+      if (!running && !root._recordingExited && (root._recordingPhase === "stop" || root._recordingPhase === "menu"))
+        root.finishRecordingCommand(false, false)
     }
   }
 
@@ -453,9 +458,9 @@ Scope {
   Timer {
     id: recordingTimeout
     interval: root.recordingTimeoutInterval
-    // Quickshell sends SIGTERM only: a process keeps `running` until it exits, so nothing
-    // else starts before then (reads stay serialised), and its late exit is
-    // ignored (see onExited).
+    // Quickshell sends SIGTERM only: a process keeps `running` until it
+    // exits, so nothing else starts before then (reads stay serialised), and
+    // its late exit is ignored (see onExited).
     onTriggered: {
       root._recordingExited = true
       if (recordingStatusProc.running) recordingStatusProc.running = false

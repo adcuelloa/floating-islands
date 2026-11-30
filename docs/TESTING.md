@@ -122,7 +122,12 @@ start, each after a newer active or ambiguous observation and for the
 current refresh, confirmation and action read, plus the authorised
 command's timeout. The Process stub's opt-in `testTerminates` models
 Quickshell's stop (SIGTERM; still running until a late exit) so
-serialisation across termination is asserted.
+serialisation across termination is asserted. CC8.6.11 adds the
+authorised command's ends (success, nonzero, abnormal, failure to start,
+timeout, late exit) for the start route and Stop, with no, a newer active
+or a newer ambiguous observation, asserting the displayed and accessible
+status, reads and commands. Representative cases were also run in the
+installed Quickshell with synthetic executables only (private evidence).
 
 `tst_quick_settings_grid.qml` renders the dashboard's 5×2 Quick Settings in
 synthetic inactive, active and unknown states at 1.0 and 1.25 scale, in a
