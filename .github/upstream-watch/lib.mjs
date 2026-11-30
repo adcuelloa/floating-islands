@@ -195,7 +195,8 @@ export function contractRows(tsv) {
     if (!file.startsWith("$OMARCHY/")) continue; // Quickshell rows use the pinned runtime, never upstream
     const key = contractRowKey(area, file, mode, pattern, reason);
     if (out.has(key)) throw new Error(`contract.tsv line ${lineno}: duplicate contract row identity ${key}`);
-    out.set(key, { key, lineno, area, file, path: file.slice(9), mode: mode.replace("?", ""), pattern, reason, conditional: mode.endsWith("?") });
+    // F?/E? conditional and F+/E+ newer-upstream capability rows are both reported as conditional.
+    out.set(key, { key, lineno, area, file, path: file.slice(9), mode: mode.replace(/[?+]$/, ""), pattern, reason, conditional: /[?+]$/.test(mode) });
   }
   return out;
 }

@@ -554,3 +554,29 @@ test("untrusted Git error output cannot inject GitHub Actions workflow commands"
     },
   );
 });
+
+test("newer-upstream capability rows (F+) are conditional: WARN on a tree without them, ok with them", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "fi-watch-cap-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const realRows = contractRows(readFileSync(join(repoRoot, "tests/contract/contract.tsv"), "utf8"));
+  const caps = [...realRows.entries()].filter(([, r]) => r.area === "ccdisplays" && r.path === "bin/omarchy-hyprland-monitor-persist");
+  assert.equal(caps.length, 1);
+  const [[key, row]] = caps;
+  assert.equal(row.mode, "F");
+  assert.equal(row.conditional, true);
+
+  const tree = join(dir, "omarchy");
+  mkdirSync(join(tree, "bin"), { recursive: true });
+  const run = () => {
+    try {
+      return execFileSync(join(repoRoot, "tests/contract/check-contract.sh"), ["--advisory", "--porcelain"],
+        { env: { ...process.env, OMARCHY_PATH: tree }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      assert.equal(e.status, 1);
+      return e.stdout;
+    }
+  };
+  assert.equal(parseContract(run(), realRows).get(key), "WARN");
+  writeFileSync(join(tree, "bin/omarchy-hyprland-monitor-persist"), `#!/bin/bash\n${row.pattern} "$1"\n`);
+  assert.equal(parseContract(run(), realRows).get(key), "ok");
+});

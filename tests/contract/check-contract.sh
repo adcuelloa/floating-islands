@@ -8,7 +8,14 @@
 # checking newer upstream revisions where an opt-in break is a finding, not a
 # blocker. The supported baseline is always checked without --advisory.
 #
-# Usage: tests/contract/check-contract.sh [--quiet] [--advisory] [--porcelain]
+# Rows marked F+/E+ are newer-upstream capabilities: the code detects them at
+# run time and keeps a safe fallback, and the supported baseline may lack
+# them. The default check reports a missing one as ABSENT (not a failure);
+# --advisory reports it as a conditional WARN; --capabilities checks only
+# these rows and requires every one, for an upstream tree that should carry
+# them (CI checks the pinned Omarchy 4.6.0rc1 tree this way).
+#
+# Usage: tests/contract/check-contract.sh [--quiet] [--advisory | --capabilities] [--porcelain]
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -17,14 +24,19 @@ QS=${QUICKSHELL_QML_DIR:-/usr/lib/qt6/qml/Quickshell}
 quiet=0
 advisory=0
 porcelain=0
+capabilities=0
 for arg in "$@"; do
   case $arg in
     --quiet) quiet=1 ;;
     --advisory) advisory=1 ;;
     --porcelain) porcelain=1 ;;
-    *) echo "usage: check-contract.sh [--quiet] [--advisory] [--porcelain]" >&2; exit 2 ;;
+    --capabilities) capabilities=1 ;;
+    *) echo "usage: check-contract.sh [--quiet] [--advisory | --capabilities] [--porcelain]" >&2; exit 2 ;;
   esac
 done
+if (( advisory && capabilities )); then
+  echo "check-contract.sh: --advisory and --capabilities are exclusive" >&2; exit 2
+fi
 
 # Versions the contract was last verified against. A difference is reported,
 # not failed: the symbol checks below decide compatibility.
@@ -34,6 +46,7 @@ PINNED_QUICKSHELL="0.3.2.r7.g2b4501a-1"
 pass=0
 fail=0
 warn=0
+absent=0
 
 installed_version() {
   pacman -Q "$1" 2>/dev/null | awk '{print $2}'
@@ -58,8 +71,10 @@ lineno=0
 while IFS=$'\t' read -r area file mode pattern reason; do
   lineno=$((lineno + 1))
   [[ -z ${area// } || $area == \#* ]] && continue
-  conditional=0
+  conditional=0 capability=0
   [[ $mode == *\? ]] && conditional=1 && mode=${mode%\?}
+  [[ $mode == *+ ]] && capability=1 conditional=1 && mode=${mode%+}
+  (( capabilities && ! capability )) && continue
   if [[ $mode != F && $mode != E ]]; then
     fail=$((fail + 1))
     if (( porcelain )); then
@@ -85,6 +100,14 @@ while IFS=$'\t' read -r area file mode pattern reason; do
     elif (( ! quiet )); then
       echo "ok   [$area] $reason"
     fi
+  elif (( capability && ! advisory && ! capabilities )); then
+    absent=$((absent + 1))
+    if (( porcelain )); then
+      printf 'row\t%d\tabsent\t%d\t%s\t%s\n' "$lineno" "$conditional" "$area" "$reason"
+    else
+      echo "ABSENT [$area] (newer-upstream capability) $reason"
+      echo "     $detail"
+    fi
   elif (( conditional && advisory )); then
     warn=$((warn + 1))
     if (( porcelain )); then
@@ -106,6 +129,11 @@ done <"$here/contract.tsv"
 
 if (( advisory )); then
   echo "contract: $pass passed, $fail failed, $warn conditional warnings"
+elif (( capabilities )); then
+  echo "contract capabilities: $pass passed, $fail failed"
+  (( pass + fail > 0 )) || { echo "check-contract.sh: no capability rows checked" >&2; exit 1; }
+elif (( absent )); then
+  echo "contract: $pass passed, $fail failed, $absent newer-upstream capabilities absent"
 else
   echo "contract: $pass passed, $fail failed"
 fi

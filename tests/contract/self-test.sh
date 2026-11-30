@@ -49,6 +49,21 @@ expect() {
 # drop <file under the copy> <fixed text>: deletes every line containing it
 drop() { grep -vF -- "$2" "$work/$1" >"$work/drop.tmp"; cp "$work/drop.tmp" "$work/$1"; }
 
+# Newer-upstream capabilities (F+ rows): the copy is made to lack, or to
+# carry, each one, so a case means the same on a baseline (4.5) and a newer
+# (4.6) host. Helper files are removed before they are written: the copy's
+# bin/ entries may be symlinks into /usr/bin.
+cap_absent() {
+  drop omarchy/shell/plugins/bar/widgets/Indicators.qml "readonly property real alongStart:"
+  rm -f "$work/omarchy/bin/omarchy-hyprland-monitor-persist" "$work/omarchy/bin/omarchy-hyprland-monitor-identity"
+}
+cap_present() {
+  cap_absent
+  echo "    readonly property real alongStart: root.fixedAtStart ? 0 : -reach" >>"$work/omarchy/shell/plugins/bar/widgets/Indicators.qml"
+  printf '#!/bin/bash\nomarchy-hyprland-monitor-identity "$1"\n' >"$work/omarchy/bin/omarchy-hyprland-monitor-persist"
+  printf '#!/bin/bash\nprintf '"'"'%%s\\n'"'"' "${identity//[$'"'"'\\t\\n'"'"']/ }"\n' >"$work/omarchy/bin/omarchy-hyprland-monitor-identity"
+}
+
 fresh_copy
 expect pass "an unchanged copy passes"
 
@@ -125,6 +140,7 @@ expect fail "first-party flag taken from the plugin's own manifest is caught" "f
 
 # --- conditional rows: strict by default, WARN only with --advisory
 fresh_copy
+cap_present
 drop omarchy/shell/services/PluginFirstPartyServiceApi.qml "property bool stayAwake: false"
 expect fail "an opt-in Control Center symbol fails the default (strict) check" "Stay awake state"
 if check_copy --advisory && grep -q '^WARN .*(conditional) Stay awake state' "$work/out" && grep -q ', 1 conditional warnings$' "$work/out"; then
@@ -137,9 +153,40 @@ if ! check_copy --advisory && grep -q '^FAIL .*_setCenterHoverRevealSuppressed' 
   echo "ok   --advisory still fails a required row"
 else report "--advisory still fails a required row"; fi
 
+# --- newer-upstream capability rows (F+): ABSENT by default, required by --capabilities
+fresh_copy
+cap_absent
+if check_copy && [[ $(grep -c '^ABSENT ' "$work/out") == 3 ]] && grep -q ', 3 newer-upstream capabilities absent$' "$work/out"; then
+  echo "ok   missing newer-upstream capabilities are reported ABSENT, not failed"
+else report "missing newer-upstream capabilities are reported ABSENT, not failed"; fi
+if ! check_copy --capabilities && [[ $(grep -c '^FAIL ' "$work/out") == 3 ]]; then
+  echo "ok   --capabilities requires every newer-upstream capability"
+else report "--capabilities requires every newer-upstream capability"; fi
+
+fresh_copy
+cap_present
+if check_copy --capabilities && grep -q '^contract capabilities: 3 passed, 0 failed$' "$work/out"; then
+  echo "ok   --capabilities passes a tree that carries them"
+else report "--capabilities passes a tree that carries them"; fi
+expect pass "a tree that carries them passes the default check"
+
+fresh_copy
+cap_present
+sed -i 's/omarchy-hyprland-monitor-identity "\$1"/omarchy-hyprland-monitor-name "$1"/' "$work/omarchy/bin/omarchy-hyprland-monitor-persist"
+if ! check_copy --capabilities && [[ $(grep -c '^FAIL ' "$work/out") == 1 ]] && grep -q '^FAIL \[ccdisplays\] native physical-identity persistence' "$work/out"; then
+  echo "ok   --capabilities catches an incompatible change to a present capability"
+else report "--capabilities catches an incompatible change to a present capability"; fi
+
+fresh_copy
+drop omarchy/shell/Ui/PluginBarApi.qml "property var _showTooltip: null"
+cap_present
+if check_copy --capabilities; then
+  echo "ok   --capabilities checks only capability rows"
+else report "--capabilities checks only capability rows"; fi
+
 # --- porcelain output: unambiguous line-numbered rows for watcher parsing
 fresh_copy
-if check_copy --advisory --porcelain && [[ $(grep -c $'^row\t' "$work/out") == $(grep -oE '^contract: [0-9]+ passed' "$work/out" | grep -oE '[0-9]+') ]]; then
+if check_copy --advisory --porcelain && [[ $(grep -c $'^row\t' "$work/out") == $(awk '/^contract: [0-9]+ passed, [0-9]+ failed, [0-9]+ conditional warnings$/ { print $2 + $4 + $6 }' "$work/out") ]]; then
   echo "ok   --porcelain emits one machine-readable row per contract entry"
 else report "--porcelain emits one machine-readable row per contract entry"; fi
 

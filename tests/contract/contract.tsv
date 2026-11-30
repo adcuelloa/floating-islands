@@ -11,6 +11,11 @@
 # A trailing ? (F?, E?) marks a conditional dependency: only an opt-in feature
 # uses it (the experimental Control Center, bar.islands.controlCenter). It
 # still fails the check; check-contract.sh --advisory reports it as WARN.
+# A trailing + (F+, E+) marks a newer-upstream capability: the code detects it
+# at run time and has a safe fallback, and the supported baseline (4.5.0-3)
+# may lack it. Missing, it is reported ABSENT; --advisory reports it as WARN;
+# --capabilities requires every + row (checked in CI against Omarchy
+# 4.6.0rc1). A + row is always conditional.
 
 # --- manifest and bar selection
 manifest	$OMARCHY/bin/omarchy-plugin-validate	F	'.schemaVersion == 1'	manifest schemaVersion 1 accepted
@@ -119,7 +124,7 @@ indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	property var
 indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	function refresh()	remote-session refresh stays native
 indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	if (settings.items && typeof settings.items.length === "number" && settings.items.length > 0) source = settings.items	with the Control Center, the bar shows its indicator subset through the native items setting
 indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]	Settings.DEFAULT_INDICATOR_IDS mirrors the native default inventory, so a new upstream indicator is reviewed before the Control Center subset can omit it
-indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property real alongStart: root.fixedAtStart ? 0 : -reach	the idle reveal zone reaches outside the widget; the hosted slot clips it to zero width with the Control Center
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F+	readonly property real alongStart: root.fixedAtStart ? 0 : -reach	the idle reveal zone reaches outside the widget; the hosted slot clips it to zero width with the Control Center
 indicators	$OMARCHY/shell/plugins/panels/audio/manifest.json	F?	"category": "Audio"	the audio group in the Control Center bar order is found by registry category
 indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	F?	"setup.security.passwordless-sudo": {"icon":"󰟵","label":"Passwordless Sudo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless"}	with the Control Center, the native menu is the graphical grant route while no indicator is active
 indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	E?	"setup\.security": \{"icon":"[^"]*","label":"Security"\}	the inactive Passwordless Sudo tile opens the native menu at Setup › Security
@@ -342,7 +347,8 @@ ccbright	$QS/Io/FileView.qml	F?	property bool preload: this.__preload;	a watch-o
 
 # --- Control Center displays (adapters/DisplaysAdapter.qml, CC7.1/CC7.2)
 ccdisplays	$OMARCHY/bin/omarchy-monitor-state	F?	hyprctl monitors all -j	read-only native display state helper
-ccdisplays	$OMARCHY/bin/omarchy-hyprland-monitor-persist	F?	omarchy-hyprland-monitor-identity	native physical-identity persistence on confirm
+ccdisplays	$OMARCHY/bin/omarchy-hyprland-monitor-persist	F+	omarchy-hyprland-monitor-identity	native physical-identity persistence on confirm
+ccdisplays	$OMARCHY/bin/omarchy-hyprland-monitor-identity	F+	printf '%s\n' "${identity//[$'\t\n']/ }"	one identity line per connector (display-tx keeps the first line and verifies the persisted rows by it)
 ccdisplays	$OMARCHY/bin/omarchy-display-text-size	F?	set_base_size	non-transactional global desktop text size helper
 ccdisplays	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	F?	name: "monitors"	reactive Hyprland monitor list
 ccdisplays	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	F?	name: "lastIpcObject"	per-monitor IPC details without polling
