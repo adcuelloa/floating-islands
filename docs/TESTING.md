@@ -134,7 +134,11 @@ synthetic inactive, active and unknown states at 1.0 and 1.25 scale, in a
 dark and a light palette. `tests/qml/tst_quick_settings_alignment.qml`
 measures every Quick Settings icon's ink centre in its disc, from the
 outline (font metrics, path bounds) and from the rendered pixels, at 1.0 and
-1.25, with Record and Stop.
+1.25, with Record and Stop. It first requires that the shell font has each
+native glyph: without it every native icon renders as the same missing-glyph
+box, which no centring check can judge. CI therefore installs the pinned
+`ttf-jetbrains-mono-nerd-basic` that `omarchy` depends on (the bootstrap
+installs `omarchy` itself without dependencies).
 For private PNG captures, set `ISLANDS_QML_EVIDENCE_DIR` to an existing private
 directory outside the checkout and use `QT_SCALE_FACTOR=1.25` to render at 125%.
 

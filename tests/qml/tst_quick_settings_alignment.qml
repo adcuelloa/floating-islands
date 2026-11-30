@@ -87,11 +87,20 @@ Item {
         metrics.font.family = text.font.family
         metrics.font.pixelSize = text.font.pixelSize * 100
         metrics.text = text.text
-        const t = metrics.tightBoundingRect
+        const tb = metrics.tightBoundingRect
+        const t = { x: tb.x, y: tb.y, width: tb.width, height: tb.height }
+        const advance = metrics.advanceWidth
+        // A codepoint no font provides (U+10FFFD, plane 16 private use):
+        // when the native glyph measures the same, no installed font has it
+        // and the "ink" is the missing-glyph box, not the native symbol.
+        metrics.text = "\uDBFF\uDFFD"
+        const nb = metrics.tightBoundingRect
+        const missing = t.x === nb.x && t.y === nb.y && t.width === nb.width && t.height === nb.height
+        metrics.text = text.text
         // Where Qt puts the glyph's origin: a centred line centres the
         // advance, not the (wider) box a Nerd Font glyph reports.
-        const offset = text.effectiveHorizontalAlignment === Text.AlignHCenter ? (text.width - metrics.advanceWidth / 100) / 2 : 0
-        return { kind: "glyph", disc: disc, rect: mapRect(text, { x: offset + t.x / 100, y: text.baselineOffset + t.y / 100, width: t.width / 100, height: t.height / 100 }, disc) }
+        const offset = text.effectiveHorizontalAlignment === Text.AlignHCenter ? (text.width - advance / 100) / 2 : 0
+        return { kind: "glyph", missing: missing, codepoint: text.text.codePointAt(0).toString(16), disc: disc, rect: mapRect(text, { x: offset + t.x / 100, y: text.baselineOffset + t.y / 100, width: t.width / 100, height: t.height / 100 }, disc) }
       }
       const shape = shapeOf(icon)
       return { kind: "lucide", disc: disc, rect: mapRect(shape, shape.boundingRect, disc) }
@@ -132,6 +141,7 @@ Item {
         const px = rendered(img, tile)
         out.push({
           key: tile.key + (tile.action === "stop" ? ":stop" : ""), kind: m.kind,
+          missing: m.missing === true, codepoint: m.codepoint || "",
           dx: Math.round((r.x + r.width / 2 - m.disc.width / 2) * 100) / 100,
           dy: Math.round((r.y + r.height / 2 - m.disc.height / 2) * 100) / 100,
           w: Math.round(r.width * 100) / 100, h: Math.round(r.height * 100) / 100, disc: m.disc.width,
@@ -166,6 +176,10 @@ Item {
       // pixel off its geometric centre alike).
       for (const e of all) {
         if (e.m.kind !== "glyph" && e.m.key !== "screenRecording:stop") continue
+        // Precondition: the shell font provides the native glyph. Without it
+        // every native icon is the same fallback box and centring it proves
+        // nothing (Omarchy depends on ttf-jetbrains-mono-nerd-basic).
+        verify(!e.m.missing, e.label + ": " + e.m.key + " has no glyph for U+" + e.m.codepoint.toUpperCase() + " in the shell font")
         const ref = all.filter(function(r) { return r.label === e.label && r.m.key === "systemUpdate" })[0].m
         verify(Math.abs(e.m.dx - ref.dx) <= 0.25 && Math.abs(e.m.dy - ref.dy) <= 0.25, e.label + ": " + e.m.key + " outline centred as the stroke icons " + JSON.stringify(e.m) + " ref " + JSON.stringify(ref))
         verify(Math.abs(e.m.px.dx - ref.px.dx) <= 0.5 && Math.abs(e.m.px.dy - ref.px.dy) <= 0.5, e.label + ": " + e.m.key + " rendered ink centred as the stroke icons " + JSON.stringify(e.m.px))
