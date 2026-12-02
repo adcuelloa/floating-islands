@@ -21,8 +21,8 @@ Stages executed in order:
 | Plugin validation | `omarchy-plugin-validate` | `plugin/manifest.json` schema, plugin ID rules, entry points |
 | QML imports | `tests/imports.sh` | Every QML import resolves and stays within the declared allowlist |
 | Static lint | `tests/lint.sh` | `qmllint` against installed `qs` modules with `tests/lint-allowlist.txt` |
-| Upstream contract | `tests/contract/check-contract.sh` | Symbol-level check of every Omarchy/Quickshell/Hyprland API in `tests/contract/contract.tsv`; a missing newer-upstream capability (`F+` row) is reported `ABSENT`, not failed |
-| Contract self-test | `tests/contract/self-test.sh` | Proves unrelated upstream edits pass, simulated symbol removals fail, and capability rows are `ABSENT` when missing, required by `--capabilities`, and checked for incompatible changes |
+| Upstream contract | `tests/contract/check-contract.sh` | Symbol-level check of every Omarchy/Quickshell/Hyprland API in `tests/contract/contract.tsv`; a newer-upstream capability (`F+` row) that is absent is reported `ABSENT`, not failed; one that is present but incompatible fails |
+| Contract self-test | `tests/contract/self-test.sh` | Proves unrelated upstream edits pass, simulated symbol removals fail, and capability rows are `ABSENT` when missing, required by `--capabilities`, and failed in every mode when present but incompatible |
 | Pure JS unit tests | `node --test tests/unit/*.test.mjs` | Layout geometry, tiers, routes, hosting reconciliation, calendar/media, Control Center logic, theme contrast, upstream capability inventory (schema, states, references against the installed Omarchy tree), read-only upstream watcher and aggregation (detectors, ranges, state validation, report schema, correlation, safe rendering; synthetic fixtures only) |
 | Static type checks | `tests/typecheck.sh` | Strict TypeScript `checkJs` (`tsc --noEmit`) over Qt-executed `.mjs` modules (`tsconfig.qml.json`) and Node test consumers (`tsconfig.node.json`), plus isolated negative checks |
 | Offscreen QML tests | `tests/qml/run.sh` | `qmltestrunner` offscreen component tests with service stubs; fails on unexpected stderr/warnings |

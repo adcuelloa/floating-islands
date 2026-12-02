@@ -55,11 +55,12 @@ drop() { grep -vF -- "$2" "$work/$1" >"$work/drop.tmp"; cp "$work/drop.tmp" "$wo
 # bin/ entries may be symlinks into /usr/bin.
 cap_absent() {
   drop omarchy/shell/plugins/bar/widgets/Indicators.qml "readonly property real alongStart:"
+  drop omarchy/shell/plugins/bar/widgets/Indicators.qml 'objectName: "hiddenBlockZone"'
   rm -f "$work/omarchy/bin/omarchy-hyprland-monitor-persist" "$work/omarchy/bin/omarchy-hyprland-monitor-identity"
 }
 cap_present() {
   cap_absent
-  echo "    readonly property real alongStart: root.fixedAtStart ? 0 : -reach" >>"$work/omarchy/shell/plugins/bar/widgets/Indicators.qml"
+  printf '%s\n' '    objectName: "hiddenBlockZone"' "    readonly property real alongStart: root.fixedAtStart ? 0 : -reach" >>"$work/omarchy/shell/plugins/bar/widgets/Indicators.qml"
   printf '#!/bin/bash\nomarchy-hyprland-monitor-identity "$1"\n' >"$work/omarchy/bin/omarchy-hyprland-monitor-persist"
   printf '#!/bin/bash\nprintf '"'"'%%s\\n'"'"' "${identity//[$'"'"'\\t\\n'"'"']/ }"\n' >"$work/omarchy/bin/omarchy-hyprland-monitor-identity"
 }
@@ -173,9 +174,27 @@ expect pass "a tree that carries them passes the default check"
 fresh_copy
 cap_present
 sed -i 's/omarchy-hyprland-monitor-identity "\$1"/omarchy-hyprland-monitor-name "$1"/' "$work/omarchy/bin/omarchy-hyprland-monitor-persist"
-if ! check_copy --capabilities && [[ $(grep -c '^FAIL ' "$work/out") == 1 ]] && grep -q '^FAIL \[ccdisplays\] native physical-identity persistence' "$work/out"; then
+if ! check_copy --capabilities && [[ $(grep -c '^FAIL ' "$work/out") == 1 ]] && grep -q '^FAIL \[ccdisplays\] (newer-upstream capability present but incompatible) native physical-identity persistence' "$work/out"; then
   echo "ok   --capabilities catches an incompatible change to a present capability"
 else report "--capabilities catches an incompatible change to a present capability"; fi
+
+# Presence is decided apart from compatibility: a capability that is there
+# but no longer matches is a break in every mode, never ABSENT.
+fresh_copy
+cap_absent
+printf '#!/bin/bash\nomarchy-hyprland-monitor-name "$1"\n' >"$work/omarchy/bin/omarchy-hyprland-monitor-persist"
+expect fail "a present but incompatible persist helper fails the default check (the others stay ABSENT)" "native physical-identity persistence"
+if [[ $(grep -c '^ABSENT ' "$work/out") == 2 ]]; then
+  echo "ok   the capabilities that are really missing are still ABSENT beside it"
+else report "the capabilities that are really missing are still ABSENT beside it"; fi
+if ! check_copy --advisory && grep -q '^FAIL \[ccdisplays\] (newer-upstream capability present but incompatible) native physical-identity persistence' "$work/out"; then
+  echo "ok   --advisory fails a present but incompatible capability instead of warning"
+else report "--advisory fails a present but incompatible capability instead of warning"; fi
+
+fresh_copy
+cap_present
+sed -i 's/readonly property real alongStart:/readonly property real alongBegin:/' "$work/omarchy/shell/plugins/bar/widgets/Indicators.qml"
+expect fail "a present reveal zone whose alongStart changed fails the default check" "the idle reveal zone reaches outside the widget"
 
 fresh_copy
 drop omarchy/shell/Ui/PluginBarApi.qml "property var _showTooltip: null"

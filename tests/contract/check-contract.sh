@@ -10,10 +10,17 @@
 #
 # Rows marked F+/E+ are newer-upstream capabilities: the code detects them at
 # run time and keeps a safe fallback, and the supported baseline may lack
-# them. The default check reports a missing one as ABSENT (not a failure);
-# --advisory reports it as a conditional WARN; --capabilities checks only
-# these rows and requires every one, for an upstream tree that should carry
-# them (CI checks the pinned Omarchy 4.6.0rc1 tree this way).
+# them. Presence and compatibility are checked apart: a capability is present
+# when its file exists and, if the row has a sixth (presence) field, that
+# fixed string is in it; only then is the row's pattern asserted.
+#
+#   capability          default   --advisory   --capabilities
+#   absent              ABSENT    WARN         FAIL
+#   present, matches    ok        ok           ok
+#   present, no match   FAIL      FAIL         FAIL
+#
+# --capabilities checks only these rows, for an upstream tree that should
+# carry them (CI checks the pinned Omarchy 4.6.0rc1 tree this way).
 #
 # Usage: tests/contract/check-contract.sh [--quiet] [--advisory | --capabilities] [--porcelain]
 set -uo pipefail
@@ -68,25 +75,34 @@ note_version omarchy "$PINNED_OMARCHY"
 note_version quickshell "$PINNED_QUICKSHELL"
 
 lineno=0
-while IFS=$'\t' read -r area file mode pattern reason; do
+while IFS=$'\t' read -r area file mode pattern reason presence; do
   lineno=$((lineno + 1))
   [[ -z ${area// } || $area == \#* ]] && continue
   conditional=0 capability=0
   [[ $mode == *\? ]] && conditional=1 && mode=${mode%\?}
   [[ $mode == *+ ]] && capability=1 conditional=1 && mode=${mode%+}
   (( capabilities && ! capability )) && continue
-  if [[ $mode != F && $mode != E ]]; then
+  if [[ $mode != F && $mode != E ]] || { [[ -n $presence ]] && (( ! capability )); }; then
     fail=$((fail + 1))
     if (( porcelain )); then
       printf 'row\t%d\tFAIL\t%d\t%s\t%s\n' "$lineno" "$conditional" "$area" "$reason"
     else
-      echo "FAIL [$area] bad mode '$mode' — $reason"
+      echo "FAIL [$area] bad mode '$mode' (or a presence field on a row that is not a capability) — $reason"
     fi
     continue
   fi
   path=${file//\$OMARCHY/$OMARCHY}
   path=${path//\$QS/$QS}
-  if [[ ! -f $path ]]; then
+  # A capability's presence, decided apart from the compatibility assertion.
+  present=1
+  if (( capability )); then
+    if [[ ! -f $path ]]; then present=0 presence_detail="missing file $path"
+    elif [[ -n $presence ]] && ! grep -qF -- "$presence" "$path"; then present=0 presence_detail="no presence marker in ${path}: $presence"
+    fi
+  fi
+  if (( ! present )); then
+    found=1 detail=$presence_detail
+  elif [[ ! -f $path ]]; then
     found=1 detail="missing file $path"
   elif [[ $mode == F ]]; then
     grep -qF -- "$pattern" "$path"; found=$? detail="not found in ${path}: $pattern"
@@ -99,6 +115,15 @@ while IFS=$'\t' read -r area file mode pattern reason; do
       printf 'row\t%d\tok\t%d\t%s\t%s\n' "$lineno" "$conditional" "$area" "$reason"
     elif (( ! quiet )); then
       echo "ok   [$area] $reason"
+    fi
+  elif (( capability && present )); then
+    # Present but incompatible: the code would detect it and rely on it.
+    fail=$((fail + 1))
+    if (( porcelain )); then
+      printf 'row\t%d\tFAIL\t%d\t%s\t%s\n' "$lineno" "$conditional" "$area" "$reason"
+    else
+      echo "FAIL [$area] (newer-upstream capability present but incompatible) $reason"
+      echo "     $detail"
     fi
   elif (( capability && ! advisory && ! capabilities )); then
     absent=$((absent + 1))

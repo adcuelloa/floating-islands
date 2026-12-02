@@ -181,7 +181,7 @@ export function parseContract(output, rows) {
   return out;
 }
 
-/** contract.tsv rows on the upstream tree -> Map(key -> { key, lineno, area, file, path, mode, pattern, reason, conditional }). */
+/** contract.tsv rows on the upstream tree -> Map(key -> { key, lineno, area, file, path, mode, pattern, reason, presence, conditional }). */
 export function contractRows(tsv) {
   const out = new Map();
   const lines = tsv.split("\n");
@@ -190,13 +190,15 @@ export function contractRows(tsv) {
     if (!l.trim() || l.startsWith("#")) continue;
     const lineno = i + 1;
     const parts = l.split("\t");
-    if (parts.length !== 5) throw new Error(`contract.tsv line ${lineno}: expected 5 tab-separated fields`);
-    const [area, file, mode, pattern, reason] = parts;
+    // A sixth field (the presence marker) is allowed on newer-upstream capability (F+/E+) rows only.
+    if (parts.length !== 5 && !(parts.length === 6 && /\+$/.test(parts[2]) && parts[5] !== ""))
+      throw new Error(`contract.tsv line ${lineno}: expected 5 tab-separated fields (6 on a + row with a presence marker)`);
+    const [area, file, mode, pattern, reason, presence = null] = parts;
     if (!file.startsWith("$OMARCHY/")) continue; // Quickshell rows use the pinned runtime, never upstream
     const key = contractRowKey(area, file, mode, pattern, reason);
     if (out.has(key)) throw new Error(`contract.tsv line ${lineno}: duplicate contract row identity ${key}`);
     // F?/E? conditional and F+/E+ newer-upstream capability rows are both reported as conditional.
-    out.set(key, { key, lineno, area, file, path: file.slice(9), mode: mode.replace(/[?+]$/, ""), pattern, reason, conditional: /[?+]$/.test(mode) });
+    out.set(key, { key, lineno, area, file, path: file.slice(9), mode: mode.replace(/[?+]$/, ""), pattern, reason, presence, conditional: /[?+]$/.test(mode) });
   }
   return out;
 }

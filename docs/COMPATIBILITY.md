@@ -57,7 +57,13 @@ checks them against the installed tree. They fall into these areas:
 | hyprland | `o.workspaces.focus`, the `monitor-workspaces` state file, the `omarchy-bar` layer rules, the `bar-off` toggle and its IPC nudge |
 | quickshell | `Region` with nested regions, `SystemClock`, `Scope`, `Variants`, `screens`, exclusive zone, layer-shell properties, Hyprland IPC types, `FileView` and `Process` |
 
-Rows marked `F+`/`E+` are newer-upstream capabilities. The code detects them at run time and keeps a safe fallback, and the supported baseline may lack them. The default check reports a missing one as `ABSENT`. `--advisory` (the upstream watch) reports it as a conditional `WARN`. `--capabilities` checks only these rows and requires each one; CI runs it against an extracted Omarchy 4.6.0rc1 tree.
+Rows marked `F+`/`E+` are newer-upstream capabilities. The code detects them at run time and keeps a safe fallback, and the supported baseline may lack them. Presence is decided apart from compatibility: a capability is present when its file exists and, if the row has a sixth field, that fixed string is in it (the reveal zone's marker is `objectName: "hiddenBlockZone"`; the helpers are present when they exist). Only a present capability has its pattern checked, and a present but incompatible one fails in every mode. `--capabilities` checks only these rows; CI runs it against an extracted Omarchy 4.6.0rc1 tree.
+
+| Capability state | Default | `--advisory` (upstream watch) | `--capabilities` |
+|---|---|---|---|
+| Absent | `ABSENT` | `WARN` | `FAIL` |
+| Present and compatible | pass | pass | pass |
+| Present but incompatible | `FAIL` | `FAIL` | `FAIL` |
 
 | Capability (`F+`) | Absent on 4.5.0-3 | Present on 4.6.0rc1 |
 |---|---|---|
@@ -131,7 +137,7 @@ Its only findings are seven environment false positives, documented in
 
 ### Remaining compatibility limitations
 
-- **Displays page on Omarchy 4.5:** confirming a display change persists through `omarchy-hyprland-monitor-identity` and `omarchy-hyprland-monitor-persist`, which Omarchy `4.6.0rc1` ships and `4.5.0-3` does not. Without them `display-tx.sh apply` refuses with `persist-unsupported` before arming the watchdog or touching a monitor, and the change is left to native Display settings (`omarchy.monitor`). The persist and identity helpers and the 4.6 outward idle reveal zone of the native indicators (which the Control Center's zero-width slot clips) are newer-upstream capability rows (`F+`): reported `ABSENT` on the 4.5.0-3 baseline and required by `--capabilities`, which CI runs against Omarchy 4.6.0rc1. The refusal is translated (`controlCenter.displays.persistUnsupported`); the helper's JSON code and message are unchanged.
+- **Displays page on Omarchy 4.5:** confirming a display change persists through `omarchy-hyprland-monitor-identity` and `omarchy-hyprland-monitor-persist`, which Omarchy `4.6.0rc1` ships and `4.5.0-3` does not. Without them `display-tx.sh apply` refuses with `persist-unsupported` before arming the watchdog or touching a monitor, and the change is left to native Display settings (`omarchy.monitor`). The persist and identity helpers and the 4.6 outward idle reveal zone of the native indicators (which the Control Center's zero-width slot clips) are newer-upstream capability rows (`F+`): reported `ABSENT` on the 4.5.0-3 baseline, failed wherever they are present but incompatible, and required by `--capabilities`, which CI runs against Omarchy 4.6.0rc1. The refusal is translated (`controlCenter.displays.persistUnsupported`); the helper's JSON code and message are unchanged.
 
 - **Qt 6.12 `QJSEngine` standard library ceiling:** Out-of-tree probes on Quickshell `0.3.2` / Qt `6.12.0` confirm ES2016 baseline support (`Array.prototype.includes`, `Number.isFinite`), `Object.entries`, and cherry-picked syntax (`?.`, `??`), while ES2019–ES2022 library additions (`Array.prototype.at`, `Object.fromEntries`, `Object.hasOwn`, `String.prototype.replaceAll`, `structuredClone`) are absent. `tsconfig.qml.json` caps `lib` at `ES2016` accordingly, but `tsc --noEmit` is not a substitute for running offscreen QML/Quickshell tests.
 - **Lightweight shell import checker (`tests/imports.sh`):** Validates single-line static `import`/`export ... from` relative specifiers in `plugin/**/*.mjs` and blocks bare/Node specifiers, and is complemented by `tsc --noEmit`. It does not parse dynamic `import()` or multiline import syntax; prefer straightforward single-line static relative imports in Qt-executed `.mjs` modules.
