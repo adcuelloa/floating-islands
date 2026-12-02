@@ -536,7 +536,7 @@
         "approval": "open",
         "rfc": "Q7"
       },
-      "compat": {"baseline": "ok", "trunk": "changed", "evidence": ["4.5.0-3 ships no omarchy-hyprland-monitor-identity or -persist: display-tx.sh apply refuses with persist-unsupported before mutating and defers to native Display settings (the ccdisplays persist row fails on the baseline); 4.6.0rc1 ships both", "4.6.0rc1-2 and trunk 6c4608f2 (2026-11-30): omarchy-brightness-display writes with brightnessctl -m set and parses the new level from that output", "the adapter confirms only the observed level: it works, but the ccbright step row fails; deferred to the CC9 brightness checkpoint"]},
+      "compat": {"baseline": "ok", "trunk": "changed", "evidence": ["4.5.0-3 ships no omarchy-hyprland-monitor-identity or -persist: display-tx.sh apply refuses with persist-unsupported before mutating and defers to native Display settings (the ccdisplays persist row fails on the baseline); 4.6.0rc1 ships both", "4.6.0rc1-2 and trunk 6c4608f2 (2026-11-30): omarchy-brightness-display writes with brightnessctl -m set and parses the new level from that output", "the adapter confirms only the observed level: it works, but the ccbright step row fails; deferred to the CC9 brightness checkpoint", "4.6.0rc3-1: omarchy-hyprland-monitor-watch also reconciles on logind lid and resume events, with retries; the clamshell, persist and identity helpers are unchanged, so display-tx's clamshell guard still applies"]},
       "contract_areas": ["ccbright", "ccdisplays"],
       "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/adapters/BrightnessAdapter.qml", "plugin/adapters/DisplaysAdapter.qml", "plugin/logic/Displays.mjs", "plugin/widgets/ControlCenterDisplaysPage.qml", "plugin/scripts/display-tx.sh"],
       "blockers": [
@@ -570,7 +570,7 @@
         "approval": "open",
         "rfc": "Q7"
       },
-      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": []},
+      "compat": {"baseline": "ok", "trunk": "changed", "evidence": ["4.6.0rc3-1 (PRs #20379, #20881): the native power panel adds battery health, 24-hour history, last-sleep drain and a charge limit with a one-time full charge (omarchy-battery-limit once)", "omarchy-battery-status --shell only adds keys (health, limit_*, sleep_*); the Control Center's parser reads the unchanged ones; the new readings are not shown (parity deferred)"]},
       "contract_areas": ["ccpower"],
       "fi_files": ["plugin/widgets/HostedIsland.qml", "plugin/adapters/PowerProfileAdapter.qml"],
       "blockers": [],
@@ -699,7 +699,7 @@
         "approval": "open",
         "rfc": "Q4"
       },
-      "compat": {"baseline": "ok", "trunk": "unknown", "evidence": ["Indicator contract rows pass against Omarchy 4.5.0-3 and the tested 4.6.0rc1-2 package"]},
+      "compat": {"baseline": "ok", "trunk": "changed", "evidence": ["4.6.0rc3-1 (v4.6.0-rc3 68a637db, PR #20406): the native default inventory adds PasswordlessLogin; PR #20941 shows it and PasswordlessSudo only while active", "with the Control Center, Settings.DEFAULT_INDICATOR_IDS still lists the 4.6.0rc1 inventory, so PasswordlessLogin gets no slot, even when named in items; the inventory row warns; correction pending owner review"]},
       "contract_areas": ["indicators"],
       "fi_files": ["plugin/logic/Settings.js", "plugin/core/WidgetHosting.qml", "plugin/widgets/HostedIsland.qml", "plugin/logic/ControlCenter.js", "plugin/adapters/QuickSettingsAdapter.qml", "plugin/Bar.qml"],
       "blockers": [],
