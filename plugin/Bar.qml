@@ -52,31 +52,86 @@ Item {
     _localWeekStartDay = ""
   }
   readonly property var hostedEntries: Settings.hostedEntries(barConfig, settings)
+  // The same entries in the order the hosted island draws them (see
+  // Settings.presentationOrder); hotkey numbering keeps hostedEntries' order.
+  readonly property var hostedPresentation: {
+    const revision = barWidgetRegistry ? barWidgetRegistry.revision : 0
+    const widgets = barWidgetRegistry && barWidgetRegistry.widgets ? barWidgetRegistry.widgets : {}
+    const categories = ({})
+    for (const entry of hostedEntries) {
+      const meta = widgets[entry.id] && widgets[entry.id].metadata
+      if (meta && typeof meta.category === "string") categories[entry.id] = meta.category
+    }
+    return Settings.presentationOrder(hostedEntries, settings, categories)
+  }
   readonly property var publicLayout: JSON.parse(JSON.stringify(barConfig && barConfig.layout ? barConfig.layout : {}))
   // The `locale` setting, or the Omarchy language.
   readonly property string localeTag: Calendar.resolveLocale(settings.locale, Commons.I18n.formatLocale)
 
   // Omarchy's media service proxy. The shell offers it to bar plugins; null
-  // when the media service is disabled.
-  readonly property var mediaService: settings.showMedia && shell && typeof shell.firstPartyServiceFor === "function"
+  // when the media service is disabled or neither consumer is enabled.
+  readonly property var mediaService: (settings.showMedia || settings.controlCenter) && shell && typeof shell.firstPartyServiceFor === "function"
     ? shell.firstPartyServiceFor("omarchy.media") : null
 
   // The Control Center's services: the first-party proxies the shell offers
   // bar plugins (null where it offers none), read only while it is enabled.
   readonly property var controlCenterServices: {
     var out = ({})
-    if (!settings.controlCenter || !shell || typeof shell.firstPartyServiceFor !== "function") return out
+    if (!settings.controlCenter) return out
     for (var i = 0; i < ControlCenter.TILES.length; i++) {
       var tile = ControlCenter.TILES[i]
-      out[tile.key] = shell.firstPartyServiceFor(tile.service) || null
+      if (tile.service && shell && typeof shell.firstPartyServiceFor === "function") {
+        out[tile.key] = shell.firstPartyServiceFor(tile.service) || null
+      }
     }
+    out.microphone = microphoneProxy
+    out.reminder = quickSettings.reminder
+    out.screenRecording = quickSettings.screenRecording
+    out.remoteSession = remoteSessionProxy
+    out.passwordlessSudo = quickSettings.passwordlessSudo
+    out.systemUpdate = quickSettings.systemUpdate
+    out.displays = {
+      available: displaysAdapter.available || controlCenterDisplaysPanelId !== "",
+      activate: function() {
+        if (controlCenterDisplaysPanelId !== "") root.summonPanel(controlCenterDisplaysPanelId)
+      }
+    }
+    out._refresh = function() { quickSettings.refresh() }
     return out
   }
   // Links to the full panels of the hosted widgets that have one.
   readonly property var controlCenterLinks: settings.controlCenter
     ? ControlCenter.links(root.hosting.panelIds(false), barWidgetRegistry) : []
-  // The default audio output, followed while the Control Center is enabled.
+  // The default audio output and input, followed while the Control Center is enabled.
   readonly property AudioOutput audioOutput: AudioOutput { active: root.settings.controlCenter }
+  readonly property AudioManager audioManager: AudioManager { active: root.settings.controlCenter }
+  readonly property QtObject microphoneProxy: QtObject {
+    readonly property bool available: root.audioManager.inputAvailable
+    readonly property bool enabled: root.audioManager.inputAvailable && !root.audioManager.inputMuted
+    function setMicrophoneEnabled(on) { return root.audioManager.setInputMuted(!on) }
+  }
+  readonly property QuickSettingsAdapter quickSettings: QuickSettingsAdapter {
+    active: root.settings.controlCenter
+    nativeIndicators: root.nativeIndicatorState
+  }
+  // What the hosted native omarchy.indicators instances (every output) show
+  // and report: { hosted: { id: true }, active: { id: true } }. Their own
+  // probes, which Omarchy's helpers refresh on every change, are the state;
+  // nothing here probes again.
+  readonly property var nativeIndicatorState: ControlCenter.nativeIndicatorState(root.hosting.itemsFor("omarchy.indicators"))
+  // Omarchy's remote-session service, as the native indicator reads it: its
+  // state and peers. It offers no disconnect, so neither does the tile.
+  readonly property var remoteSessionService: settings.controlCenter && shell && typeof shell.firstPartyServiceFor === "function"
+    ? shell.firstPartyServiceFor("omarchy.remote-session") : null
+  readonly property QtObject remoteSessionProxy: QtObject {
+    readonly property bool available: !!root.remoteSessionService
+    readonly property bool enabled: available && root.remoteSessionService.active === true
+    readonly property var peers: available && Array.isArray(root.remoteSessionService.peers) ? root.remoteSessionService.peers : []
+  }
+  readonly property DisplaysAdapter displaysAdapter: DisplaysAdapter {
+    active: root.settings.controlCenter
+    builtInLabel: root.strings.t("controlCenter.displays.builtIn")
+  }
   readonly property string controlCenterAudioPanelId: settings.controlCenter
     ? ControlCenter.audioPanelId(root.hosting.panelIds(false), barWidgetRegistry) : ""
   // Wi-Fi and Bluetooth, read while the Control Center is enabled.
@@ -87,6 +142,10 @@ Item {
     ? ControlCenter.panelId("wifi", root.hosting.panelIds(false)) : ""
   readonly property string controlCenterBluetoothPanelId: settings.controlCenter
     ? ControlCenter.panelId("bluetooth", root.hosting.panelIds(false)) : ""
+  readonly property string controlCenterPowerPanelId: settings.controlCenter
+    ? ControlCenter.panelId("power", root.hosting.panelIds(false)) : ""
+  readonly property string controlCenterDisplaysPanelId: settings.controlCenter
+    ? ControlCenter.panelId("displays", root.hosting.panelIds(false)) : ""
   // Opens a hosted widget's panel through the same routing as the shell's summon.
   readonly property var summonPanel: function(id) { return Routes.summon(id, root.focusedSurface(), root.hosting) }
 
@@ -161,7 +220,12 @@ Item {
   }
 
   function debugBarGeometry() {
-    return root.surfaces.map(function(surface) { return surface.describe() })
+    var coverage = Settings.criticalIndicatorCoverage(root.barConfig, root.settings, root.hostedEntries)
+    return root.surfaces.map(function(surface) {
+      var description = surface.describe()
+      description.criticalIndicatorCoverage = coverage
+      return description
+    })
   }
 
   // ------------------------------------------------------------ actions
@@ -209,13 +273,15 @@ Item {
   property var tooltipTarget: null
   property string tooltipText: ""
   property bool tooltipShown: false
+  property bool tooltipPrivate: false
 
-  function showTooltip(target, text) {
+  function showTooltip(target, text, privateContent) {
     var clean = String(text || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 300)
     if (!target || !clean) return root.hideTooltip(root.tooltipTarget)
     if (target !== root.tooltipTarget) console.info(root.pluginId + ": tooltip requested")
     root.tooltipTarget = target
     root.tooltipText = clean
+    root.tooltipPrivate = privateContent === true
     if (!root.tooltipShown) tooltipDelay.restart()
   }
 
@@ -248,9 +314,16 @@ Item {
     id: hiddenWatch
   }
 
+  readonly property var replacedHostedIds: Settings.replacedIds(settings, powerProfile.batteryPresent)
+
   readonly property WidgetHosting hosting: WidgetHosting {
     bar: root
+    // A hidden Displays button keeps its hotkey number, so no later number
+    // shifts when the Control Center hides it; the replaced power button
+    // never had one.
     unnumbered: Settings.unnumberedIds(root.hostedEntries)
+      .concat(root.replacedHostedIds.filter(function(id) { return id === "omarchy.power" }))
+    numberOrder: Settings.hostedOrder(root.hostedEntries)
   }
 
   Variants {
@@ -333,7 +406,7 @@ Item {
 
     // The last tooltip request from a hosted widget, for diagnostics.
     function tooltip(): string {
-      return JSON.stringify({ requested: root.tooltipTarget !== null, shown: root.tooltipShown, text: root.tooltipText })
+      return JSON.stringify({ requested: root.tooltipTarget !== null, shown: root.tooltipShown, text: root.tooltipPrivate ? "" : root.tooltipText })
     }
 
     // The calendar on the focused output (for a hotkey).
@@ -348,6 +421,14 @@ Item {
     // while bar.islands.controlCenter is off.
     function toggleControlCenter(): string {
       return ControlCenter.ipcToggle(root.settings.controlCenter, root.focusedSurface())
+    }
+
+    // The independent Battery & Power popover on the focused output.
+    function toggleBattery(): string {
+      if (!root.settings.controlCenter) return "disabled"
+      var target = root.focusedSurface()
+      if (!target) return "no-surface"
+      return target.toggleBattery()
     }
 
     // Pins or unpins the media controls on the focused output (for a hotkey).

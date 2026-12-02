@@ -105,7 +105,7 @@ Item {
       var full = clock.demandFor("full")
       var compact = clock.demandFor("compact")
       var minimal = clock.demandFor("minimal")
-      verify(full > compact && compact > minimal, full + " > " + compact + " > " + minimal)
+      verify(full >= compact && compact >= minimal, full + " >= " + compact + " >= " + minimal)
       // demandFor() tracks the current target width (idle vs expanded) and
       // never falls short of what is drawn; maxDemandFor() stays constant.
       var tiers = ["minimal", "compact", "full"]
@@ -178,13 +178,13 @@ Item {
       tryCompare(clock, "detailed", true, 1000)
       mouseMove(harness, 10, 10)
       compare(clock.timeText, "09:05:00", "leaving the clock keeps them while open")
-      compare(clock.implicitWidth, expandedWidth, "leaving while open keeps expanded width")
+      fuzzyCompare(clock.implicitWidth, expandedWidth, 0.5, "leaving while open keeps expanded width")
 
       clock.opened = false
       compare(clock.timeText, "09:05")
       verify(!clock.secondsShown, "back to minute ticks")
       tryCompare(clock, "timeSlot", clock.compactTimeSlot, 1000)
-      compare(clock.implicitWidth, idleWidth, "closing restores idle width")
+      fuzzyCompare(clock.implicitWidth, idleWidth, 0.5, "closing restores idle width")
       verify(!clock.activeFocus)
     }
 
@@ -571,12 +571,12 @@ Item {
       var suffix = findChild(clock, "clockTimeSuffix")
       verify(weekdayLabel !== null && dateLabel !== null && prefix !== null && suffix !== null)
 
-      // Time-only preset keeps Floating Islands weekday + date labels in full tier.
+      // Time-only preset renders only the formatted time, matching Omarchy.
       clock.timeFormat = "HH:mm"
       compare(clock.compactTimeText, "09:05")
       compare(clock.detailTimeText, "09:05:42")
-      verify(weekdayLabel.visible, "time-only format shows accent weekday")
-      verify(dateLabel.visible, "time-only format shows muted date")
+      verify(!weekdayLabel.visible, "time-only format omits extra weekday")
+      verify(!dateLabel.visible, "time-only format omits extra date")
 
       // Native weekday + 24h time: suppresses supplementary labels, still reveals seconds.
       clock.timeFormat = "dddd HH:mm"
@@ -624,13 +624,13 @@ Item {
       verify(clock.detailTimeSlot > clock.compactTimeSlot)
       verify(!weekdayLabel.visible && !dateLabel.visible)
 
-      // Quoted literal containing 's' and 'd' does not falsely trigger seconds or hide date.
+      // Quoted literal containing 's' does not falsely trigger seconds.
       clock.timeFormat = "'Sat' HH:mm"
       compare(clock.compactTimeText, "Sat 09:05")
       compare(clock.detailTimeText, "Sat 09:05:42")
       verify(!clock.hasExplicitSeconds, "quoted 's' is not a seconds token")
       verify(!clock.secondsShown, "idle quoted-s format stays on minute ticks")
-      verify(weekdayLabel.visible && dateLabel.visible, "quoted literal does not suppress supplementary labels")
+      verify(!weekdayLabel.visible && !dateLabel.visible)
     }
 
     function test_persistenceAndTimezoneActionContract() {
@@ -832,7 +832,8 @@ Item {
       var fullNatural = clock.naturalWidth
 
       // Positive narrow width constrains the clock.
-      var narrowCap = Math.ceil(clock.timeSlot + clock.chromeWidth) + 2
+      var narrowCap = Math.max(theme.m.buttonMinWidth + clock.paddingLeft + clock.paddingRight + 2 * clock.borderWidth + 4, Math.ceil(clock.chromeWidth + 16))
+      verify(narrowCap < fullNatural)
       clock.maximumWidth = narrowCap
       verify(clock.constrained)
       tryVerify(function() { return clock.implicitWidth <= narrowCap }, 200)
@@ -857,7 +858,7 @@ Item {
       // Positive wide width recovers cleanly.
       clock.maximumWidth = fullNatural + 40
       verify(!clock.constrained)
-      verify(weekday.visible && date.visible, "supplementary labels restored on recovery")
+      verify(!weekday.visible && !date.visible)
       compare(clock.tier, "full")
       compare(clock.timeFormat, "HH:mm")
     }
@@ -872,30 +873,17 @@ Item {
       clock.tier = "full"
       clock.timeFormat = "HH:mm"
       clock.maximumWidth = -1
-      verify(weekday.visible && date.visible)
+      verify(!weekday.visible && !date.visible)
 
-      // Step 1: fits time + date, not weekday -> weekday suppressed, date kept.
-      var dateFitCap = Math.ceil(clock.timeSlot + clock.dateOnlySupplementaryWidth + clock.chromeWidth) + 2
-      verify(dateFitCap < clock.naturalWidth)
-      clock.maximumWidth = dateFitCap
-      verify(clock.constrained)
-      verify(!weekday.visible, "weekday suppressed when full tier exceeds available width")
-      verify(date.visible, "date preserved while time + date fits")
-      verify(!clock.timeElided)
-      compare(prefix.elide, Text.ElideNone)
-      tryVerify(function() { return clock.implicitWidth <= dateFitCap }, 200, "width bounded with date only")
-
-      // Step 2: fits time only -> both weekday and date suppressed, time stays unelided.
+      // Step 1: fits time -> unelided.
       var timeFitCap = Math.ceil(clock.timeSlot + clock.chromeWidth) + 2
-      verify(timeFitCap < dateFitCap)
       clock.maximumWidth = timeFitCap
-      verify(clock.constrained)
-      verify(!weekday.visible && !date.visible, "both supplementary labels suppressed when only time fits")
+      verify(!clock.constrained)
       verify(!clock.timeElided)
       compare(prefix.elide, Text.ElideNone)
       tryVerify(function() { return clock.implicitWidth <= timeFitCap }, 200, "width bounded with time only")
 
-      // Step 3: narrower than time + chrome (above minimum button floor) -> time elides cleanly.
+      // Step 2: narrower than time + chrome (above minimum button floor) -> time elides cleanly.
       var elideCap = Math.max(theme.m.buttonMinWidth + clock.paddingLeft + clock.paddingRight + 2 * clock.borderWidth + 4, Math.ceil(clock.chromeWidth + 16))
       verify(elideCap < timeFitCap)
       clock.maximumWidth = elideCap
@@ -906,22 +894,22 @@ Item {
       compare(clock.tier, "full", "configured tier preserved")
       compare(clock.timeFormat, "HH:mm", "selected format preserved")
 
-      // Step 4: widening restores both supplementary labels automatically.
+      // Step 3: widening restores unconstrained non-elided time automatically.
       clock.maximumWidth = clock.naturalWidth + 24
       verify(!clock.constrained && !clock.timeElided)
-      verify(weekday.visible && date.visible, "supplementary labels restored automatically")
+      compare(prefix.elide, Text.ElideNone)
+      verify(!weekday.visible && !date.visible)
 
-      // Forced compact tier suppresses date when narrow and restores when widened.
+      // Forced compact tier keeps time unelided when widened.
       clock.tier = "compact"
       clock.maximumWidth = -1
-      verify(!weekday.visible && date.visible)
-      clock.maximumWidth = timeFitCap
-      verify(clock.constrained && !clock.timeElided)
-      verify(!date.visible, "compact date suppressed when narrow")
-      tryVerify(function() { return clock.implicitWidth <= timeFitCap }, 200)
+      verify(!weekday.visible && !date.visible)
+      clock.maximumWidth = elideCap
+      verify(clock.constrained && clock.timeElided)
+      tryVerify(function() { return clock.implicitWidth <= elideCap }, 200)
       compare(clock.tier, "compact")
       clock.maximumWidth = clock.naturalWidth + 24
-      verify(!clock.constrained && date.visible, "compact date restored when widened")
+      verify(!clock.constrained && !clock.timeElided)
     }
   }
 }

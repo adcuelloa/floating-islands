@@ -50,14 +50,22 @@ QtObject {
   // Accent used as text on an island (the clock's weekday): kept where it
   // reads, moved toward the foreground just far enough otherwise.
   readonly property color islandAccentText: Palette.readable(accent, foreground, islandGrounds)
+  // Danger/urgent indicator on an island (e.g. low battery): urgent colour
+  // moved toward the foreground only as far as 4.5:1 needs on island grounds.
+  readonly property color islandDangerText: Palette.readable(danger, foreground, islandGrounds)
   // Text on a lit or selected control (the accent fill, composited on the
   // card): the theme's background or foreground when one reaches 4.5:1,
   // else the closer one moved toward black or white just far enough.
   readonly property color accentForeground: Palette.textOn(
     Palette.mix(card, Palette.withAlpha(accent, 1), accent.a), background, foreground)
-  // What Control Center text is drawn on: the card, and a tile (plain or
-  // hovered) on the card.
-  readonly property var cardGrounds: [card, Palette.mix(card, Palette.withAlpha(surface, 1), surface.a), Palette.mix(card, foreground, hover.a)]
+  // What Control Center text is drawn on: the card, a section surface, a
+  // raised inner tile, and a hovered control on the card.
+  readonly property var cardGrounds: [
+    card,
+    Palette.mix(card, Palette.withAlpha(surface, 1), surface.a),
+    Palette.mix(card, Palette.withAlpha(raised, 1), raised.a),
+    Palette.mix(card, foreground, hover.a)
+  ]
   // Failure text: the theme's urgent colour, moved toward the foreground
   // only as far as 4.5:1 needs on those. Many themes' urgent is under 4.5:1
   // on their own background.
@@ -86,6 +94,10 @@ QtObject {
   // bounce, so its ease-out stands in for it.
   readonly property int fast: Commons.Style.duration(120)
   readonly property int widget: Commons.Style.duration(200)
+  // A dynamic indicator's slot opening (its button drawn whole and scaled to
+  // the room already open) and closing after the indicator goes inactive.
+  readonly property int expand: Commons.Style.duration(200)
+  readonly property int contract: Commons.Style.duration(160)
   readonly property int colorChange: Commons.Style.duration(250)
   readonly property var easeOut: Commons.Style.easeOut
 }

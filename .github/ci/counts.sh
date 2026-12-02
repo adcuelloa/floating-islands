@@ -4,11 +4,16 @@
 # silently ran fewer tests cannot pass.
 #
 # Counted: node (TAP "# pass"), QML ("Totals: N passed", which includes each
-# TestCase's initTestCase/cleanupTestCase), contract rows and sandbox checks.
+# TestCase's initTestCase/cleanupTestCase; native and native46 are the
+# installed-indicator fixture on the baseline and on Omarchy 4.6.0rc1),
+# required contract rows on the baseline, newer-upstream capability rows on
+# 4.6.0rc1 (capabilities), sandbox checks and display transaction checks
+# (displaytx).
 # The contract self-test's cases are not counted, matching the local 673
 # (node 106 + qml 263 + contract 212 + sandbox 92 at tree f792aba).
 #
-# Usage: counts.sh <log-dir> <stage>=<expected>...   (stage: node qml contract sandbox)
+# Usage: counts.sh <log-dir> <stage>=<expected>...
+#   (stage: node qml native native46 contract capabilities sandbox displaytx)
 set -uo pipefail
 logs=${1:?usage: counts.sh <log-dir> <stage>=<expected>...}
 shift
@@ -18,6 +23,10 @@ declare -A regex=(
   [qml]='^Totals: [0-9]+ passed'
   [contract]='^contract: [0-9]+ passed'
   [sandbox]='^sandbox: [0-9]+ passed'
+  [native]='^Totals: [0-9]+ passed'
+  [native46]='^Totals: [0-9]+ passed'
+  [capabilities]='^contract capabilities: [0-9]+ passed'
+  [displaytx]='^display-tx: [0-9]+ passed'
 )
 
 status=0

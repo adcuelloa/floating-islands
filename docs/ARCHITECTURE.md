@@ -31,14 +31,16 @@ Bar.qml ─ host contract, settings, trial mode, IPC
  ├─ WidgetHosting (core/)         facades, popout coordinator, panel lookups
  ├─ BarHiddenWatch (adapters/)    `omarchy toggle bar`
  └─ Variants over Quickshell.screens
-     └─ BarSurface (core/)        one PanelWindow per output
-         ├─ WorkspacesAdapter     Hyprland workspaces for this output
-         ├─ ActiveWindowAdapter   the window this output shows
-         ├─ LauncherIsland        launcher | workspaces (dots)
-         ├─ TitleIsland           icon + elided title (the elastic island)
-         ├─ ClockIsland           time, date, weekday by tier
-         ├─ HostedIsland          registry widgets via PluginBarApi facades
-         └─ HitArea × 4 → mask    input only where the islands are
+     └─ BarSurface (core/)        one PanelWindow per output: mask, tooltip
+         └─ BarLayout (core/)     the islands and their layout (runs offscreen)
+             ├─ WorkspacesAdapter     Hyprland workspaces for this output
+             ├─ ActiveWindowAdapter   the window this output shows
+             ├─ LauncherIsland        launcher | workspaces (dots)
+             ├─ TitleIsland           icon + elided title (flexible)
+             ├─ ClockIsland           time, date, weekday by tier
+             ├─ MediaIsland           now playing (flexible)
+             ├─ HostedIsland          registry widgets via PluginBarApi facades
+             └─ HitArea × 5 → mask    input only where the islands are
 ```
 
 Logic that can be pure is pure: `geometry/Layout.mjs` and the files in

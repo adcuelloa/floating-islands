@@ -159,23 +159,16 @@ export function hasDateOrWeekdayToken(format) {
 }
 
 /**
- * What supplementary parts the clock island shows beside the formatted text:
- * for time-only formats, the day and month from compact up and the weekday
- * (in the accent) only in full; for composite/date formats that already carry
- * date, weekday, or ISO week tokens, neither supplementary label is drawn.
+ * What supplementary parts the clock island shows beside the formatted text.
+ * Matches Omarchy's native clock behavior: only the active `format` string
+ * is rendered, with no extra supplementary weekday or date appended.
  *
- * @param {Tier} tier
- * @param {string} [format]
+ * @param {Tier} _tier
+ * @param {string} [_format]
  * @returns {ClockParts}
  */
-export function partsFor(tier, format) {
-  if (format !== undefined && hasDateOrWeekdayToken(format)) {
-    return { date: false, weekday: false };
-  }
-  return {
-    date: tier === "full" || tier === "compact",
-    weekday: tier === "full"
-  };
+export function partsFor(_tier, _format) {
+  return { date: false, weekday: false };
 }
 
 /**

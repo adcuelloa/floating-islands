@@ -17,15 +17,21 @@ IslandButton {
   property var services: ({})
   property var links: []
   property var audioSink: null
+  property var audioManager: null
   property string audioPanelId: ""
   property var wifi: null
   property var bluetooth: null
   property string wifiPanelId: ""
   property string bluetoothPanelId: ""
+  property string powerPanelId: ""
+  property var displays: null
+  property string displaysPanelId: ""
   property var powerProfile: null
   property var brightness: null
+  property var mediaService: null
   property var summon: null
   property var reach: ({ top: 0, bottom: 0 })
+  property var panelAnchor: null
 
   property bool opened: false
   property bool popoutSwitchClosing: false
@@ -50,8 +56,9 @@ IslandButton {
   onClicked: function(button) { if (button === Qt.LeftButton) root.toggle() }
 
   StrokeIcon {
-    icon: Icons.controlCenter
-    size: Math.round(18 * root.theme.m.scale)
+    icon: Icons.controlCenterToggles
+    size: Math.round(16 * root.theme.m.scale)
+    strokeWidth: 1.65
     color: root.theme.foreground
   }
 
@@ -64,13 +71,18 @@ IslandButton {
         services: function() { return root.services },
         links: function() { return root.links },
         audioSink: function() { return root.audioSink },
+        audioManager: function() { return root.audioManager },
         audioPanelId: function() { return root.audioPanelId },
         wifi: function() { return root.wifi },
         bluetooth: function() { return root.bluetooth },
         wifiPanelId: function() { return root.wifiPanelId },
         bluetoothPanelId: function() { return root.bluetoothPanelId },
+        powerPanelId: function() { return root.powerPanelId },
+        displays: function() { return root.displays },
+        displaysPanelId: function() { return root.displaysPanelId },
         powerProfile: function() { return root.powerProfile },
         brightness: function() { return root.brightness },
+        mediaService: function() { return root.mediaService },
         summon: function() { return root.summon },
         open: function() { return root.opened }
       }
@@ -81,7 +93,7 @@ IslandButton {
   function loadPanel() {
     if (!root.bar || panelLoader.status !== Loader.Null) return
     panelLoader.setSource(Qt.resolvedUrl("ControlCenterPanel.qml"), {
-      anchorItem: root,
+      anchorItem: root.panelAnchor || root,
       bar: root.bar,
       owner: root,
       theme: root.theme,

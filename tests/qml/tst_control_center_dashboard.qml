@@ -95,6 +95,8 @@ Item {
     property string current: "performance"
     property string degraded: ""
     property bool onBattery: false
+    property bool batteryPresent: false
+    property var batteryInfo: ({ present: batteryPresent, percent: 80, status: "charging", charging: true, timeSeconds: 2520 })
     property var asked: []
     function request(profile, done) { asked = asked.concat([profile]); return "ac" }
     function refresh() {}
@@ -147,6 +149,30 @@ Item {
   SignalSpy { id: closeSpy; target: view; signalName: "closeRequested" }
   SignalSpy { id: panelSpy; target: view; signalName: "panelRequested" }
 
+  // A dashboard whose Passwordless Sudo is not reported active: its tile
+  // opens the native Setup › Security menu (the fake counts it) and the
+  // Control Center closes for it.
+  QtObject {
+    id: sudoNotActive
+    readonly property bool available: true
+    readonly property bool known: true
+    readonly property bool enabled: false
+    readonly property bool busy: false
+    readonly property bool error: false
+    property int setups: 0
+    function activate() { setups++; return true }
+  }
+  Component {
+    id: sudoViewComponent
+    ControlCenterView {
+      width: 352
+      theme: testTheme
+      strings: testStrings
+      services: ({ passwordlessSudo: sudoNotActive })
+    }
+  }
+  Component { id: closeSpyComponent; SignalSpy { signalName: "closeRequested" } }
+
   TestCase {
     name: "ControlCenterDashboard"
     when: windowShown
@@ -191,6 +217,23 @@ Item {
       walk(view)
       return hit
     }
+    function test_sudoSetupClosesTheControlCenter() {
+      const other = createTemporaryObject(sudoViewComponent, scene)
+      const spy = createTemporaryObject(closeSpyComponent, scene, { target: other })
+      wait(50)
+      let sudo = null
+      function walk(item) {
+        if (item.key === "passwordlessSudo" && typeof item.activate === "function") sudo = sudo || item
+        for (let i = 0; i < item.children.length; i++) walk(item.children[i])
+      }
+      walk(other)
+      verify(sudo !== null)
+      compare(sudo.action, "setup")
+      sudo.activate()
+      compare(sudoNotActive.setups, 1, "the native menu route ran once")
+      compare(spy.count, 1, "the Control Center closes for the native menu")
+    }
+
     function focused() {
       var list = view.controls()
       for (var i = 0; i < list.length; i++) if (list[i].activeFocus) return list[i]
@@ -212,17 +255,15 @@ Item {
       compare(titles.length, 2)
       for (var t = 0; t < titles.length; t++) verify(!titles[t].truncated, label + ": " + titles[t].text + " is cut")
       var segments = findAll(view, "profileLabel")
-      compare(segments.length, 3)
-      for (var q = 0; q < segments.length; q++) {
-        verify(segments[q].lineCount <= 2, label + ": " + segments[q].text + " takes " + segments[q].lineCount + " lines")
-        verify(!segments[q].truncated, label + ": " + segments[q].text + " is cut")
+      if (view.page === "power") {
+        compare(segments.length, 3)
+        for (var q = 0; q < segments.length; q++) {
+          verify(segments[q].lineCount <= 2, label + ": " + segments[q].text + " takes " + segments[q].lineCount + " lines")
+          verify(!segments[q].truncated, label + ": " + segments[q].text + " is cut")
+        }
       }
-      var labels = findAll(view, "tileLabel")
-      compare(labels.length, 3)
-      for (var i = 0; i < labels.length; i++) {
-        verify(labels[i].lineCount <= 2, label + ": " + labels[i].text + " takes " + labels[i].lineCount + " lines")
-        verify(!labels[i].truncated, label + ": " + labels[i].text + " is cut")
-      }
+      // Icon-only Quick Settings tiles have no permanently visible tileLabel.
+      compare(findAll(view, "tileLabel").length, 0)
     }
     // Every tile in the System grid has the same height.
     function checkRows(label) {
@@ -236,6 +277,7 @@ Item {
       // A QML runtime error in any Control Center test fails it (the known
       // Calendar warnings live in tst_calendar.qml, not here).
       failOnWarning(/TypeError|ReferenceError/)
+      view.dashboardVariant = "default"
       catalogs.lang = "en"
       Style.fontScale = 1
       Style.spacing.scale = 1
@@ -266,7 +308,7 @@ Item {
       compare(g.card, 384)
       compare(g.content, 352)
       compare(view.connectivityColumns, 2)
-      compare(view.systemColumns, 3)
+      compare(view.systemColumns, 5)
       compare(g.height, g.implicit, "the whole dashboard fits: no scrolling")
       verify(!find(view, "scrollIndicator").visible)
       checkHorizontal("1536")
@@ -275,12 +317,55 @@ Item {
       console.log("measured 1536x864: card", g.card, "content", g.content, "x", g.implicit)
     }
 
+    // The owner-approved 5×2 Quick Settings: this order, five to a row,
+    // spread evenly over the dashboard's width, at 1.0 and 1.25 scale.
+    function checkQuickSettingsGrid(label) {
+      var order = [["nightlight", "stayAwake", "doNotDisturb", "microphone", "reminder"],
+        ["screenRecording", "remoteSession", "passwordlessSudo", "displays", "systemUpdate"]]
+      var container = find(view, "groupSystem")
+      var lefts = []
+      for (var r = 0; r < 2; r++) {
+        var y = null
+        for (var c = 0; c < 5; c++) {
+          var t = tile(order[r][c])
+          verify(t !== null, label + ": " + order[r][c])
+          var p = t.mapToItem(view, 0, 0)
+          if (y === null) y = p.y
+          fuzzyCompare(p.y, y, 0.5, label + ": " + order[r][c] + " in row " + r)
+          if (r === 0) lefts.push(p.x)
+          else fuzzyCompare(p.x, lefts[c], 0.5, label + ": column " + c + " aligned")
+          if (c > 0 && r === 0) verify(p.x > lefts[c - 1], label + ": left to right")
+        }
+      }
+      var step = lefts[1] - lefts[0]
+      for (var k = 2; k < 5; k++) fuzzyCompare(lefts[k] - lefts[k - 1], step, 1, label + ": even columns")
+      var first = tile("nightlight"), last = tile("reminder")
+      // The Quick Settings area: the grid's own container inside the card.
+      container = first.parent.parent
+      var spanLeft = first.mapToItem(container, 0, 0).x
+      var spanRight = last.mapToItem(container, last.width, 0).x
+      verify(spanLeft >= -0.5 && spanRight <= container.width + 0.5, label + ": inside the dashboard")
+      verify(spanRight - spanLeft >= container.width - 4, label + ": spread over its width (" + spanLeft + ".." + spanRight + " of " + container.width + ")")
+    }
+
+    function test_quickSettingsFiveByTwo() {
+      fit(1536, 864)
+      checkQuickSettingsGrid("1536 @1")
+      fit(1280, 720)
+      checkQuickSettingsGrid("1280 @1")
+      Style.spacing.scale = 1.25
+      wait(0)
+      fit(1536, 864)
+      checkQuickSettingsGrid("1536 @1.25")
+      Style.spacing.scale = 1
+    }
+
     function test_1280x720() {
       var g = fit(1280, 720)
       compare(g.card, 340)
       compare(g.content, 308)
       compare(view.connectivityColumns, 2)
-      compare(view.systemColumns, 3)
+      compare(view.systemColumns, 5)
       compare(g.height, g.implicit)
       checkHorizontal("1280")
       checkLabels("1280")
@@ -293,7 +378,7 @@ Item {
       var g = fit(300, 640)
       compare(g.card, 290, "capped at the output")
       compare(view.connectivityColumns, 1)
-      compare(view.systemColumns, 2)
+      compare(view.systemColumns, 4)
       checkHorizontal("narrow")
       checkLabels("narrow")
       checkRows("narrow")
@@ -309,7 +394,8 @@ Item {
         checkHorizontal(lang)
         checkLabels(lang)
         checkRows(lang)
-        compare(find(view, "groupSound").title, testStrings.t("controlCenter.group.sound"))
+        compare(find(view, "groupAudio").Accessible.name, testStrings.t("controlCenter.group.sound"))
+        compare(find(view, "groupBrightness").Accessible.name, testStrings.t("controlCenter.brightness"))
         heights[lang] = g.implicit
         console.log("measured", lang, "1536x864:", g.content, "x", g.implicit)
       }
@@ -379,8 +465,6 @@ Item {
       keyClick(Qt.Key_Right)
       verify(tile("stayAwake").activeFocus)
       keyClick(Qt.Key_Tab)
-      compare(focused().objectName, "profile:performance", "the profile selector, at the selected profile")
-      keyClick(Qt.Key_Tab)
       compare(focused().Accessible.name, "Mute output", "Sound & Display")
       keyClick(Qt.Key_Tab)
       compare(focused().objectName, "morePanels", "More")
@@ -389,8 +473,7 @@ Item {
       keyClick(Qt.Key_Backtab)
       compare(focused().objectName, "morePanels")
       keyClick(Qt.Key_Backtab)
-      keyClick(Qt.Key_Backtab)
-      compare(focused().objectName, "profile:performance", "Shift+Tab enters the selector")
+      compare(focused().Accessible.name, "Mute output", "Shift+Tab enters Sound & Display")
       keyClick(Qt.Key_Backtab)
       verify(tile("stayAwake").activeFocus, "Shift+Tab leaves it; back where System was left")
       compare(power.asked.length, 0, "no Tab stop selects a profile")
@@ -419,32 +502,32 @@ Item {
     // profiles without selecting and stop at its ends, Space or Enter
     // asks for the focused one, Down/Up still cross to the neighbours.
     function test_profileRow() {
-      keyClick(Qt.Key_Tab)
-      verify(tile("nightlight").activeFocus)
+      view.showPower()
+      wait(0)
+      compare(focused().objectName, "backButton", "opens on Back")
       keyClick(Qt.Key_Down)
-      compare(focused().objectName, "profile:power-saver", "Down from a tile")
+      compare(focused().objectName, "profile:power-saver", "Down from Back enters profiles")
       keyClick(Qt.Key_Left)
       compare(focused().objectName, "profile:power-saver", "Left stops at the first profile")
       keyClick(Qt.Key_Right)
       compare(focused().objectName, "profile:balanced")
       keyClick(Qt.Key_Right)
       keyClick(Qt.Key_Right)
-      compare(focused().objectName, "profile:performance", "Right stops at the last profile, not in Sound")
+      compare(focused().objectName, "profile:performance", "Right stops at the last profile")
       keyClick(Qt.Key_Left)
       compare(power.asked.length, 0, "focus does not select")
       compare(power.current, "performance")
       keyClick(Qt.Key_Space)
       compare(power.asked, ["balanced"], "Space asks for the focused profile")
-      keyClick(Qt.Key_Down)
-      compare(focused().Accessible.name, "Output volume", "Down leaves for Sound & Display, nearest column")
       keyClick(Qt.Key_Backtab)
-      compare(focused().objectName, "profile:balanced", "Shift+Tab back in, where focus was left")
-      keyClick(Qt.Key_Up)
-      verify(tile("stayAwake").activeFocus, "Up to the tiles, nearest column")
+      compare(focused().objectName, "backButton", "Shift+Tab moves to Back")
+      keyClick(Qt.Key_Tab)
+      compare(focused().objectName, "profile:balanced", "Tab back in, where focus was left")
     }
 
     function test_profileEnter() {
-      keyClick(Qt.Key_Tab)
+      view.showPower()
+      wait(0)
       keyClick(Qt.Key_Tab)
       compare(focused().objectName, "profile:performance")
       keyClick(Qt.Key_Return)
@@ -459,7 +542,9 @@ Item {
     // The selected and the focused profile look different from each other
     // and from the rest.
     function test_profileSelectedVersusFocused() {
-      keyClick(Qt.Key_Tab)
+      view.showPower()
+      view.keyboardShown = true
+      wait(0)
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Left)
       var focusedSeg = find(view, "profile:balanced")
@@ -478,53 +563,43 @@ Item {
     function test_profileOnlyOffered() {
       power.profiles = ["balanced", "performance"]
       wait(50)
-      view.reset()
-      keyClick(Qt.Key_Tab)
-      keyClick(Qt.Key_Tab)
+      view.showPower()
+      wait(0)
+      keyClick(Qt.Key_Down)
+      compare(focused().objectName, "profile:balanced")
+      keyClick(Qt.Key_Right)
       compare(focused().objectName, "profile:performance")
-      keyClick(Qt.Key_Left)
-      keyClick(Qt.Key_Left)
-      compare(focused().objectName, "profile:balanced", "no stop for an unsupported profile")
       compare(find(view, "profile:power-saver"), null)
     }
 
-    // Unavailable: Tab passes from System straight to Sound & Display.
+    // Unavailable: Tab passes straight from Back to native handover.
     function test_profileUnavailableTab() {
       power.available = false
       wait(50)
-      view.reset()
-      keyClick(Qt.Key_Tab)
-      verify(tile("nightlight").activeFocus)
-      keyClick(Qt.Key_Tab)
-      compare(focused().Accessible.name, "Mute output", "the empty selector is skipped")
-      keyClick(Qt.Key_Backtab)
-      verify(tile("nightlight").activeFocus, "and skipped backwards")
+      view.showPower()
+      wait(0)
+      compare(focused().objectName, "backButton")
+      var list = view.controls()
+      for (var i = 0; i < list.length; i++) verify(String(list[i].objectName).indexOf("profile:") !== 0)
     }
 
-    // Tab memory of the other groups survives a pass through the selector.
+    // Tab memory of the main groups survives a round-trip to Power detail.
     function test_profileKeepsOtherGroupsMemory() {
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Right)
       keyClick(Qt.Key_Right)
       verify(tile("doNotDisturb").activeFocus)
       keyClick(Qt.Key_Tab)
-      keyClick(Qt.Key_Left)
-      compare(focused().objectName, "profile:balanced")
-      keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Right)
       var slider = focused()
       keyClick(Qt.Key_Backtab)
-      compare(focused().objectName, "profile:balanced", "the selector re-enters where focus was left")
-      keyClick(Qt.Key_Backtab)
       verify(tile("doNotDisturb").activeFocus, "System where it was left")
-      keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
       verify(slider.activeFocus, "Sound & Display where it was left")
       compare(power.asked.length, 0)
-      view.reset()
-      keyClick(Qt.Key_Tab)
-      keyClick(Qt.Key_Tab)
-      compare(focused().objectName, "profile:performance", "after reopening, the selected profile again")
+      view.showPower()
+      view.showMain()
+      compare(view.page, "main")
     }
 
     // A physical Shift+Tab reaches Qt as an ambiguous shortcut (it
@@ -532,17 +607,13 @@ Item {
     function test_backtabWhenAmbiguous() {
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
-      keyClick(Qt.Key_Left)
-      keyClick(Qt.Key_Tab)
       compare(focused().Accessible.name, "Mute output")
       var shortcut = null
       for (var i = 0; i < view.data.length; i++)
         if (view.data[i].objectName === "backtabShortcut") shortcut = view.data[i]
       verify(shortcut !== null)
       shortcut.activatedAmbiguously()
-      compare(focused().objectName, "profile:balanced", "back to the profile last focused")
-      shortcut.activatedAmbiguously()
-      verify(tile("nightlight").activeFocus, "and on to System")
+      verify(tile("nightlight").activeFocus, "back to System")
       compare(power.asked.length, 0)
     }
 
@@ -552,7 +623,6 @@ Item {
     // settings link reaches it, Left/Right adjust without leaving, Up/Down
     // leave, and only Left/Right/Page/Home/End ask for a level.
     function test_brightnessRow() {
-      keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
       compare(focused().Accessible.name, "Mute output")
@@ -581,7 +651,6 @@ Item {
 
     // Tab memory: the Sound group re-enters on brightness when left there.
     function test_brightnessTabMemory() {
-      keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Down)
@@ -627,9 +696,7 @@ Item {
             catalogs.lang = lang
             Style.fontScale = scale
             fit(w, Math.round(w * 9 / 16))
-            if (scale === 1) verify(!control.stacked, label + ": beside the slider at the default font")
             var height = control.height
-            var stacked = control.stacked
             for (var c of cases) {
               bright.outcome = c[0]; bright.pending = c[1]; bright.desired = c[1] ? c[2] : -1
               wait(0)
@@ -637,11 +704,10 @@ Item {
               compare(slider.Accessible.description, said, label + ": the slider describes the full status")
               verify(!status.truncated, label + ": " + status.text + " is cut")
               compare(control.height, height, label + ": the row's height does not follow the state")
-              compare(control.stacked, stacked, label)
               var s = status.mapToItem(control, 0, 0), k = slider.mapToItem(control, 0, 0)
               verify(s.x >= 0 && s.x + status.width <= control.width + 0.5, label + ": the status stays in the row")
-              if (stacked) verify(s.y >= k.y + slider.height, label + ": under the slider")
-              else verify(s.x >= k.x + slider.width, label + ": after the slider")
+              verify(s.y + status.height <= k.y + 0.5, label + ": percentage sits above the slider track")
+              compare(slider.width, control.width, label + ": slider spans full module width")
             }
             checkHorizontal(label)
           }
@@ -677,12 +743,12 @@ Item {
       var slider = find(view, "brightnessSlider")
       var status = find(view, "brightnessStatus")
       compare(slider.value, 0.6)
-      compare(status.text, "60 %")
+      compare(status.text, "60%")
       bright.desired = 30
       bright.pending = true
       compare(slider.value, 0.3, "the level asked for while pending")
-      compare(status.text, "30 %", "no pending mark: the label follows the handle")
-      compare(slider.Accessible.description, "30 %, applying", "pending is still announced")
+      compare(status.text, "30%", "no pending mark: the label follows the handle")
+      compare(slider.Accessible.description, "30%, applying", "pending is still announced")
       bright.desired = -1
       bright.pending = false
       bright.outcome = "unconfirmed"
@@ -712,14 +778,20 @@ Item {
       }
       nightlight.enabled = true
       wait(0)
-      var radioLabel = find(tile("bluetooth"), "radioLabel")
-      // The radio's fill is its toggle: the rectangle that holds its texts.
-      var lit = [tile("nightlight"), radioLabel.parent.parent, find(view, "profile:performance")]
-      compare(lit[0].status, "on"); verify(lit[1].lit); verify(lit[2].lit)
-      var texts = [find(lit[0], "tileLabel"), find(lit[0], "tileStatus"), radioLabel,
-                   find(tile("bluetooth"), "radioStatus"), find(lit[2], "profileLabel")]
-      verify(lit[0].Accessible.checked && lit[2].Accessible.checked, "checked for assistive technology")
-      compare(texts[4].font.weight, Font.DemiBold)
+      var nightTile = tile("nightlight")
+      var nightDisc = find(nightTile, "tileCircle")
+      var nightIcon = find(nightTile, "tileIcon")
+      var btTile = tile("bluetooth")
+      var btBadge = find(btTile, "radioIconBadge")
+      var btIcon = find(btTile, "radioIcon")
+      var perfSeg = find(view, "profile:performance")
+      // Lit stateful surfaces: circular Quick Settings disc, circular connectivity badge, active profile pill.
+      var lit = [nightDisc, btBadge, perfSeg]
+      compare(nightTile.status, "on"); verify(btTile.controls()[0].lit); verify(perfSeg.lit)
+      var icons = [nightIcon, btIcon]
+      var texts = [find(perfSeg, "profileLabel")]
+      verify(nightTile.Accessible.checked && perfSeg.Accessible.checked, "checked for assistive technology")
+      compare(texts[0].font.weight, Font.DemiBold)
       var low = 99, worst = ""
       for (var n in themes) {
         var t = themes[n]
@@ -731,6 +803,11 @@ Item {
         var fill = over(Commons.Color.accent, over(Commons.Color.popups.background, Commons.Color.background))
         function measure(tag) {
           for (var c of lit) verify(Qt.colorEqual(c.color, testTheme.accent), n + " " + tag + ": " + c.objectName + " keeps the accent fill")
+          for (var ic of icons) {
+            var iconRatio = Palette.contrast(ic.color, fill)
+            if (iconRatio < low) { low = iconRatio; worst = n + " " + ic.objectName }
+            verify(iconRatio >= 4.5, n + " " + tag + ": " + ic.objectName + " " + iconRatio.toFixed(2) + ":1")
+          }
           for (var x of texts) {
             var ratio = Palette.contrast(x.color, fill)
             if (ratio < low) { low = ratio; worst = n + " " + x.objectName }
@@ -738,13 +815,13 @@ Item {
           }
         }
         measure("rest")
-        mouseMove(lit[0], lit[0].width / 2, lit[0].height / 2); wait(0); measure("hover")
-        mousePress(lit[2], lit[2].width / 2, lit[2].height / 2); wait(0); measure("pressed")
+        mouseMove(nightTile, nightTile.width / 2, nightTile.height / 2); wait(0); measure("hover")
+        mousePress(perfSeg, perfSeg.width / 2, perfSeg.height / 2); wait(0); measure("pressed")
         mouseRelease(view, 1, 1); mouseMove(view, 1, 1)
         view.keyboardShown = true
-        lit[0].forceActiveFocus(); wait(0)
-        var ring = find(lit[0], "litFocusRing")
-        verify(ring.visible, n + ": focus ring on the lit tile")
+        nightTile.forceActiveFocus(); wait(0)
+        var ring = find(nightTile, "litFocusRing")
+        verify(ring.visible, n + ": focus ring on the lit circular tile")
         verify(Palette.contrast(ring.border.color, fill) >= 3, n + ": ring " + Palette.contrast(ring.border.color, fill).toFixed(2) + ":1")
         measure("focused")
         view.keyboardShown = false
@@ -752,6 +829,7 @@ Item {
       }
       for (var lang of ["en", "es", "ja"]) for (var w of [1536, 1280]) for (var scale of [1, 1.4]) {
         catalogs.lang = lang; Style.fontScale = scale; fit(w, Math.round(w * 9 / 16))
+        compare(nightIcon.color.toString(), testTheme.accentForeground.toString(), lang + " " + w + " " + scale + ": tileIcon")
         for (var x2 of texts) compare(x2.color.toString(), testTheme.accentForeground.toString(), lang + " " + w + " " + scale + ": " + x2.objectName)
       }
       catalogs.lang = "en"; Style.fontScale = 1; fit(1536, 864)
@@ -777,6 +855,8 @@ Item {
         return Qt.rgba(under.r + (top.r - under.r) * top.a, under.g + (top.g - under.g) * top.a,
                        under.b + (top.b - under.b) * top.a, 1)
       }
+      view.showPower()
+      wait(0)
       var pc = find(view, "profilesControl")
       var segment = find(view, "profile:balanced")
       var name = find(segment, "profileLabel")
@@ -871,12 +951,12 @@ Item {
               compare(audio.height, heights.audio, label + " audio height follows the state")
               sink.audio.muted = false; audio.failed = false; sink.ready = true
             }
-            // A service tile: off, waiting, failed, on, unavailable.
+            // A service tile: off, waiting, failed, on, unavailable (icon-only, invariant height).
             var serviceStates = [function() {}, function() { service.pending = true }, function() { service.failed = true },
                                  function() { nightlight.enabled = true }]
             for (var t of serviceStates) {
               t(); wait(0)
-              check(find(service, "tileStatus"), label + " tile " + service.status)
+              verify(service.tooltipText.length > 0, label + " tile tooltip " + service.status)
               compare(service.height, heights.service, label + " tile height follows the state")
               service.pending = null; service.failed = false; nightlight.enabled = false
             }
@@ -933,10 +1013,9 @@ Item {
       wait(0)
       compare(tile("wifi").status, "off")
       compare(tile("nightlight").status, "off")
-      var headings = findAll(view, "groupTitle")
-      verify(headings.length >= 4, "group headings: " + headings.length)
+      var headings = findAll(view, "groupTitle").filter(function(h) { return h.visible })
       var onCard = headings.concat([find(view, "audioDevice"), find(view, "profileStatus"), find(view, "noPanels")])
-      var onTile = [find(tile("nightlight"), "tileStatus"), find(tile("wifi"), "radioStatus"), find(find(view, "profile:balanced"), "profileLabel")]
+      var onTile = [find(tile("wifi"), "radioStatus"), find(find(view, "profile:balanced"), "profileLabel")]
       var low = 99, worst = ""
       for (var name in themes) {
         var t = themes[name]
@@ -1009,7 +1088,7 @@ Item {
         var hover = over(testTheme.hover, card)
         var checks = [[find(view, "brightnessStatus"), [card]], [find(view, "audioStatus"), [card]],
                       [find(view, "profileStatus"), [card]],
-                      [find(failedTile, "tileStatus"), [surface, hover]], [find(failedRadio, "radioStatus"), [surface, hover]]]
+                      [find(failedRadio, "radioStatus"), [surface, hover]]]
         for (var c of checks) {
           var label = c[0]
           verify(label.text.length > 0, name + ": " + label.objectName + " says what failed in words")
@@ -1094,24 +1173,29 @@ Item {
         // Pending keeps the ordinary colour; it is announced, not tinted.
         bright.desired = 30; bright.pending = true
         compare(brightStatus.color, testTheme.foreground)
-        compare(find(view, "brightnessSlider").Accessible.description, "30 %, applying")
+        compare(find(view, "brightnessSlider").Accessible.description, "30%, applying")
         bright.desired = -1; bright.pending = false
       }
       Commons.Color.foreground = saved[0]; Commons.Color.background = saved[1]; Commons.Color.muted = saved[2]; Commons.Color.urgent = saved[3]
       Commons.Color.bar.text = saved[4]; Commons.Color.bar.background = saved[5]; Commons.Color.popups.background = saved[6]
     }
 
-    // Escape still closes from inside the selector.
+    // Escape returns to main from Power page, then closes.
     function test_profileEscape() {
-      keyClick(Qt.Key_Tab)
-      keyClick(Qt.Key_Tab)
-      compare(focused().objectName, "profile:performance")
+      view.showPower()
+      wait(0)
+      compare(view.page, "power")
+      keyClick(Qt.Key_Escape)
+      compare(view.page, "main")
+      compare(closeSpy.count, 0)
       keyClick(Qt.Key_Escape)
       compare(closeSpy.count, 1)
       compare(power.asked.length, 0)
     }
 
     function test_profileUnavailableKeepsItsPlace() {
+      view.showPower()
+      wait(0)
       var h = view.implicitHeight
       power.available = false
       wait(50)
@@ -1123,7 +1207,6 @@ Item {
 
     // The slider keeps Left/Right/Home/End for its value; Up/Down leave it.
     function test_sliderContract() {
-      keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Tab)
       keyClick(Qt.Key_Right)
@@ -1138,33 +1221,34 @@ Item {
       compare(focused().objectName, "moreAudio", "Down leaves the slider")
       keyClick(Qt.Key_Up)
       keyClick(Qt.Key_Up)
-      compare(focused().objectName, "profile:power-saver", "Up leaves the group, into System's last row")
+      compare(focused().objectName, "powerAccessButton", "Up leaves the group, into System's last row")
       sink.audio.volume = 0.5
     }
 
-    // Toggling and opening a full panel are separate targets.
+    // Toggling the circular icon and clicking the card area are separate targets.
     function test_toggleAndLinkAreSeparate() {
-      keyClick(Qt.Key_Right)
-      keyClick(Qt.Key_Space)
-      compare(panelSpy.count, 1)
-      compare(panelSpy.signalArguments[0][0], "omarchy.network")
-      compare(wifi.asked.length, 0, "the link does not toggle")
-      keyClick(Qt.Key_Left)
-      keyClick(Qt.Key_Space)
-      compare(wifi.asked, [false], "the toggle asks; nothing else")
-      compare(panelSpy.count, 1)
+      var badge = find(tile("wifi"), "radioIconBadge")
+      var card = find(tile("wifi"), "radioCard_wifi")
+      mouseClick(badge)
+      compare(wifi.asked, [false], "circular icon toggles Wi-Fi")
+      compare(view.page, "main", "toggle never triggers detail navigation")
+      wifi.asked = []
+      mouseClick(card, card.width - 12, card.height / 2)
+      compare(view.page, "wifi", "clicking remaining card area opens Wi-Fi detail page")
+      compare(wifi.asked.length, 0, "detail navigation never toggles the radio")
     }
 
     // Focus is visible on lit and unlit tiles.
     function test_visibleFocus() {
       view.keyboardShown = true
       var t = tile("nightlight")
+      var disc = find(t, "tileCircle")
       t.forceActiveFocus()
-      verify(!Qt.colorEqual(t.border.color, t.color), "unlit: accent edge")
+      verify(!Qt.colorEqual(disc.border.color, disc.color), "unlit: accent edge")
       nightlight.enabled = true
       var ring = find(t, "litFocusRing")
       verify(ring.visible, "lit: inset ring")
-      verify(!Qt.colorEqual(ring.border.color, t.color))
+      verify(!Qt.colorEqual(ring.border.color, disc.color))
       var w = tile("wifi")
       w.controls()[0].forceActiveFocus()
       verify(find(w, "litFocusRing").visible)
@@ -1173,14 +1257,10 @@ Item {
     // -------------------------------------------------------------- pages
 
     function test_panelsPage() {
-      var main = view.implicitHeight
-      var flick = find(view, "pageScroll")
       keyClick(Qt.Key_Backtab)
       compare(focused().objectName, "morePanels")
       keyClick(Qt.Key_Return)
       compare(view.page, "panels")
-      compare(view.implicitHeight, main, "same footprint")
-      compare(host.height, Math.min(main, host.height), "the panel is not resized")
       verify(focused() !== null && focused().Accessible.name === "Back", "focus on Back")
       verify(!find(view, "dashboard").visible)
       var list = view.controls()
@@ -1201,10 +1281,8 @@ Item {
       var many = []
       for (var i = 0; i < 30; i++) many.push({ id: "p" + i, name: "Panel with a fairly long name " + i })
       view.links = many
-      var main = view.implicitHeight
       view.showPanels()
       wait(50)
-      compare(view.implicitHeight, main)
       var flick = find(view, "pageScroll")
       verify(flick.contentHeight > flick.height)
       verify(find(view, "scrollIndicator").visible)
@@ -1217,11 +1295,9 @@ Item {
 
     function test_noPanels() {
       view.links = []
-      var main = view.implicitHeight
-      verify(find(view, "morePanels").visible, "the More group stays; the footprint does not change")
+      verify(find(view, "morePanels").visible, "the More group stays")
       view.showPanels()
       compare(view.controls().length, 1, "only Back")
-      compare(view.implicitHeight, main)
     }
 
     // The content is kept between opens: every open starts on the main page.
@@ -1233,6 +1309,38 @@ Item {
       compare(find(view, "pageScroll").contentY, 0)
       verify(tile("wifi").controls()[0].activeFocus)
       verify(!view.keyboardShown)
+    }
+
+    // ------------------------------------------------------ CC1 visual foundation
+
+    function test_cc1VisualFoundation() {
+      // Modular island cards wrap each dashboard module with theme surface & rounding.
+      for (var name of ["groupSystem", "groupSoundDisplay", "groupMore"]) {
+        var group = find(view, name)
+        verify(group !== null, name + " exists")
+        verify(group.radius >= 12, name + " is a rounded island card")
+        verify(Qt.colorEqual(group.color, testTheme.surface), name + " uses live surface token")
+      }
+      // Audio & Brightness share the Sound & Display card and have matching full-width sliders.
+      var audioGroup = find(view, "groupAudio")
+      var brightGroup = find(view, "groupBrightness")
+      verify(audioGroup !== null && brightGroup !== null, "audio and brightness groups exist")
+      var bSlider = find(view, "brightnessSlider")
+      verify(bSlider.trackHeight >= 24, "thick capsule slider track")
+      verify(bSlider.icon !== null, "brightness slider integrates its sun icon")
+      // Connectivity tiles are independent rounded modules when no battery is present.
+      for (var radioKey of ["wifi", "bluetooth"]) {
+        var rCard = find(tile(radioKey), "radioCard_" + radioKey)
+        verify(rCard.radius >= 12, radioKey + " is an independent rounded module")
+        verify(Qt.colorEqual(rCard.color, testTheme.surface), radioKey + " uses live surface token")
+      }
+      // Samsung-inspired circular Quick Settings discs.
+      for (var key of ["nightlight", "stayAwake", "doNotDisturb"]) {
+        var disc = find(tile(key), "tileCircle")
+        verify(disc !== null, key + " has circular disc")
+        compare(disc.width, disc.height, key + " disc is square")
+        compare(disc.radius, disc.width / 2, key + " disc is circular")
+      }
     }
 
     // ------------------------------------------------------ state sync
@@ -1250,6 +1358,68 @@ Item {
         verify(!(list[i].Accessible.role === Accessible.CheckBox && list[i].Accessible.name === "Wi-Fi"), "an unavailable toggle takes no focus")
       compare(tile("wifi").controls().length, 1, "its panel link stays reachable")
       verify(tile("wifi").visible, "and stays on screen")
+    }
+
+    function test_cc2BatteryModule() {
+      var bat = find(view, "groupBattery")
+      verify(bat !== null, "battery module exists")
+      verify(!bat.visible, "hidden when machine has no battery")
+      power.batteryPresent = true
+      view.powerPanelId = "omarchy.power"
+      wait(50) // Grid lays out on polish after columns changes 1 -> 2
+      verify(bat.visible, "shown when battery is present")
+      compare(find(bat, "batteryPercent").text, "80%")
+      compare(find(bat, "batteryStatus").text, "Charging · 42m")
+      var conn = find(view, "groupConnectivity")
+      compare(Math.round(conn.height), Math.round(bat.height), "asymmetric top row cards match height")
+      // Clicking anywhere on the Battery card opens Battery & Power detail page.
+      mouseClick(bat)
+      compare(view.page, "power", "clicking Battery opens internal Battery & Power page")
+      view.showMain()
+      compare(view.page, "main")
+      verify(bat.activeFocus, "returning from Power restores focus to Battery card")
+      power.batteryPresent = false
+      view.powerPanelId = ""
+      wait(0)
+      verify(!bat.visible, "collapses cleanly when battery disappears")
+    }
+
+    function test_cc4InternalNavigationAndAdaptiveGeometry() {
+      view.screenWidth = 1536
+      var mainW = view.preferredWidth
+      var mainH = view.implicitHeight
+      host.height = 300
+      wait(0)
+      var flick = find(view, "pageScroll")
+      var moreBtn = find(view, "morePanels")
+      flick.contentY = Math.max(0, flick.contentHeight - flick.height)
+      var savedY = flick.contentY
+      verify(savedY > 0, "main page is scrollable when host is short")
+      view.navigateTo("wifi", moreBtn)
+      wait(0)
+      compare(view.page, "wifi")
+      compare(view.preferredWidth, mainW, "simple Wi-Fi detail page keeps dashboard width")
+      verify(view.implicitHeight < mainH, "detail page adapts height")
+      compare(flick.contentY, 0, "detail page starts at top")
+      keyClick(Qt.Key_Escape)
+      compare(view.page, "main")
+      compare(view.preferredWidth, mainW, "returns to main width")
+      compare(flick.contentY, savedY, "preserves main scroll position")
+
+      // When a page's actual content exceeds mainW (e.g. large fontScale on Power profiles),
+      // preferredWidth expands smoothly and contracts back to mainW on return.
+      view.navigateTo("power", moreBtn)
+      wait(0)
+      compare(view.page, "power")
+      compare(view.preferredWidth, mainW, "simple Power page keeps dashboard width at default scale")
+      var origFontScale = Style.fontScale
+      Style.fontScale = 2.8
+      wait(0)
+      verify(view.preferredWidth > mainW, "widens when page content exceeds dashboard width")
+      keyClick(Qt.Key_Escape)
+      compare(view.page, "main")
+      compare(view.preferredWidth, mainW, "contracts back to main width on return")
+      Style.fontScale = origFontScale
     }
   }
 }

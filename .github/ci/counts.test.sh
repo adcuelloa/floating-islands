@@ -47,7 +47,18 @@ cat >"$tmp/sandbox.log" <<'EOF'
 sandbox: 92 passed
 EOF
 
+cat >"$tmp/capabilities.log" <<'EOF'
+contract capabilities: 3 passed, 0 failed
+EOF
+cat >"$tmp/displaytx.log" <<'EOF'
+display-tx: 85 passed, 0 failed
+EOF
+cp "$tmp/qml.log" "$tmp/native.log"
+
 expect_pass "valid all stages pass" "$counts" "$tmp" node=106 qml=263 contract=212 sandbox=92
+expect_pass "capability, native and display-transaction stages pass" "$counts" "$tmp" capabilities=3 displaytx=85 native=263
+expect_fail "a missing capability row fails" "$counts" "$tmp" capabilities=4
+expect_fail "a display-transaction count mismatch fails" "$counts" "$tmp" displaytx=86
 expect_fail "mismatched count fails" "$counts" "$tmp" node=105
 expect_fail "mixed valid and mismatched propagates failure" "$counts" "$tmp" node=106 qml=262 contract=212
 expect_fail "unknown stage name fails" "$counts" "$tmp" bogus=1

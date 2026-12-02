@@ -11,8 +11,10 @@
 #     file descriptor opened here, outside anything the sandbox can write.
 # Any tripwire call fails the run, even if the test itself passed. A
 # self-check proves the tripwire reports before the test is run.
+# ISLANDS_TRIPWIRE_EXTRA adds more commands to trap for one run (the display
+# transaction suite traps systemctl and Omarchy's monitor helpers too).
 #
-# Usage: tests/scripts/isolated.sh <command> [args...]
+# Usage: [ISLANDS_TRIPWIRE_EXTRA="cmd ..."] tests/scripts/isolated.sh <command> [args...]
 set -uo pipefail
 
 if ! command -v bwrap >/dev/null; then
@@ -24,11 +26,11 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tripwire="$here/tripwire.sh"
 log=$(mktemp /tmp/islands-tripwire.XXXXXX)
 trap 'rm -f "$log"' EXIT
-exec 9>>"$log"
+exec 7>>"$log"
 
 binds=()
 seen=" "
-for target in omarchy-shell hyprctl quickshell qs omarchy-restart-shell systemd-run; do
+for target in omarchy-shell hyprctl quickshell qs omarchy-restart-shell systemd-run ${ISLANDS_TRIPWIRE_EXTRA:-}; do
   candidates=$(type -a -P "$target" 2>/dev/null)
   for dir in /usr/bin /usr/local/bin /bin /sbin /usr/sbin "${OMARCHY_PATH:-/usr/share/omarchy}/bin" "$HOME/.local/bin"; do
     candidates+=$'\n'"$dir/$target"

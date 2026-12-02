@@ -333,6 +333,142 @@ export function titleWidth(tier, screenWidth, demand, m) {
 }
 
 /**
+ * @typedef {{
+ *   readonly visible: boolean,
+ *   readonly placement: "centered" | "shifted" | "hidden",
+ *   readonly center: number,
+ *   readonly left: number,
+ *   readonly right: number,
+ *   readonly maxWidth: number,
+ *   readonly spacing: number
+ * }} ClockPlacement
+ */
+
+/**
+ * Where the clock goes between the islands that never give way: the
+ * launcher's end (`leftEnd`) and the hosted island's start (`rightStart`),
+ * in surface coordinates. The clock keeps `reserve` (its widest form in the
+ * tier, so hovering never moves it) centred on the output while that leaves
+ * centerClearance to both neighbours; otherwise the whole box shifts into the
+ * room there is, with groupGap at the tighter side; when even `minimum` (the
+ * time alone) does not fit between groupGaps the clock is hidden, never drawn
+ * over a neighbour. `left`/`right` bound the reserved box, `maxWidth` is the
+ * widest the clock may draw centred at `center`, and `spacing` is the gap the
+ * flexible islands keep from the box.
+ *
+ * @param {number} screenWidth
+ * @param {number} leftEnd
+ * @param {number} rightStart
+ * @param {number} reserve
+ * @param {number} minimum
+ * @param {Metrics} m
+ * @returns {ClockPlacement}
+ */
+export function placeClock(screenWidth, leftEnd, rightStart, reserve, minimum, m) {
+  const want = Math.max(0, isFinite(reserve) ? reserve : 0);
+  const least = Math.max(0, isFinite(minimum) ? Math.min(minimum, want || minimum) : 0);
+  const middle = screenWidth / 2;
+  const room = rightStart - leftEnd;
+  if (!(screenWidth > 0) || room - 2 * m.groupGap < least || room - 2 * m.groupGap <= 0) {
+    return { visible: false, placement: "hidden", center: middle, left: middle, right: middle, maxWidth: 0, spacing: m.groupGap };
+  }
+  // The gap to each neighbour narrows smoothly from centerClearance to
+  // groupGap as the room runs out, so the clock never jumps.
+  const spacing = Math.max(m.groupGap, Math.min(m.centerClearance, (room - want) / 2));
+  const lo = leftEnd + spacing;
+  const hi = rightStart - spacing;
+  const box = Math.min(want, hi - lo);
+  const center = Math.min(Math.max(middle, lo + box / 2), hi - box / 2);
+  const maxWidth = Math.max(0, Math.floor(2 * Math.min(center - lo, hi - center)));
+  return {
+    visible: true,
+    placement: Math.abs(center - middle) < 0.5 ? "centered" : "shifted",
+    center: center,
+    left: center - box / 2,
+    right: center + box / 2,
+    maxWidth: maxWidth,
+    spacing: spacing
+  };
+}
+
+/**
+ * How many of the redundant status shortcuts (in their hiding order) stay
+ * hidden. `deficit` is how much wider the room between the launcher and the
+ * hosted island must be for the time-only clock, with the shortcuts hidden so
+ * far; `restoreWidth` is what showing the last hidden one again would add.
+ * One step at a time: hide the next while there is a deficit, show the last
+ * hidden one again once it fits with `hysteresis` to spare, so a width near
+ * the limit does not flip it back and forth.
+ *
+ * @param {number} level
+ * @param {number} count
+ * @param {number} deficit
+ * @param {number} restoreWidth
+ * @param {number} hysteresis
+ * @returns {number}
+ */
+export function shortcutLevel(level, count, deficit, restoreWidth, hysteresis) {
+  const current = Math.max(0, Math.min(Math.floor(level) || 0, count));
+  if (deficit > 0 && current < count) return current + 1;
+  if (current > 0 && -deficit >= Math.max(0, restoreWidth) + hysteresis) return current - 1;
+  return current;
+}
+
+/**
+ * An optional hosted widget that may give way when the hosted island does not
+ * fit beside the workspaces: its module id, the width its presentation adds,
+ * whether the Control Center still reaches it (its panel under All panels)
+ * and its position in the configured order.
+ *
+ * @typedef {{ id: string, width: number, route: boolean, index: number }} OmissionCandidate
+ */
+
+/**
+ * The order in which optional hosted widgets give way: a widget the Control
+ * Center still reaches before one it does not, then the widest first (it is
+ * what does not fit), then the later one in the configured order.
+ *
+ * @param {OmissionCandidate[]} candidates
+ * @returns {OmissionCandidate[]}
+ */
+export function omissionOrder(candidates) {
+  return candidates.slice().sort(function(a, b) {
+    if (a.route !== b.route) return a.route ? -1 : 1;
+    if (a.width !== b.width) return b.width - a.width;
+    return b.index - a.index;
+  });
+}
+
+/**
+ * Which optional hosted widgets stay omitted, in the order they were omitted.
+ * `overflow` is how much wider than its room the hosted island is with
+ * `omitted` hidden; `restoreOverflow` the same with the last omitted one shown
+ * again. One step at a time: omit the next one (in `order`, drawn, not yet
+ * omitted) while the island overflows, show the last omitted one again once
+ * it fits with `hysteresis` to spare. Ids no longer among the candidates are
+ * dropped first. Omissions stick until their own restore fits, so a change in
+ * another widget's width never swaps which one is omitted.
+ *
+ * @param {string[]} omitted
+ * @param {OmissionCandidate[]} order
+ * @param {number} overflow
+ * @param {number} restoreOverflow
+ * @param {number} hysteresis
+ * @returns {string[]}
+ */
+export function omissionStep(omitted, order, overflow, restoreOverflow, hysteresis) {
+  const ids = order.map(function(c) { return c.id; });
+  const keep = omitted.filter(function(id) { return ids.indexOf(id) !== -1; });
+  if (keep.length !== omitted.length) return keep;
+  if (overflow > 0) {
+    const next = order.find(function(c) { return c.width > 0 && keep.indexOf(c.id) === -1; });
+    return next ? keep.concat([next.id]) : keep;
+  }
+  if (keep.length > 0 && restoreOverflow + hysteresis <= 0) return keep.slice(0, -1);
+  return keep;
+}
+
+/**
  * Tallest a future panel may grow on this screen.
  *
  * @param {number} screenHeight

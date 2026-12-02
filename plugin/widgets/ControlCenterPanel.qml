@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import qs.Commons as Commons
 import qs.Ui
 import "../logic/ControlCenter.js" as Model
 
@@ -18,13 +19,18 @@ KeyboardPanel {
   property var services: ({})
   property var links: []
   property var audioSink: null
+  property var audioManager: null
   property string audioPanelId: ""
   property var wifi: null
   property var bluetooth: null
   property string wifiPanelId: ""
   property string bluetoothPanelId: ""
+  property string powerPanelId: ""
+  property var displays: null
+  property string displaysPanelId: ""
   property var powerProfile: null
   property var brightness: null
+  property var mediaService: null
   // Opens a hosted widget's full panel (the bar's routing); the hand-over
   // closes this one.
   property var summon: null
@@ -32,12 +38,29 @@ KeyboardPanel {
   readonly property real s: theme ? theme.m.scale : 1
 
   centerOnBar: false
-  padding: Math.round(16 * s)
-  // A quarter of the output, 340-420 px (scaled), capped at what the output
-  // has (logic/ControlCenter.js cardWidth, KeyboardPanel's fitting).
-  contentWidth: panel.fittedContentWidth(Model.cardWidth(panel.screenW, s))
+  margin: theme ? theme.m.sideMargin : 12
+  gap: theme ? theme.m.panelGap : 8
+  padding: Math.round(12 * s)
+  borderSpec: panel.theme ? Commons.Border.flat(panel.theme.border, 1) : Commons.Border.none()
+  // Adaptive dimensions: compact dashboard width, expanding smoothly when a
+  // detail page requests more width/height (leftward for right-anchored bars).
+  contentWidth: {
+    const view = panel.loadedContent as ControlCenterView
+    return panel.fittedContentWidth(view && view.preferredWidth > 0
+      ? view.preferredWidth
+      : Model.cardWidth(panel.screenW, s))
+  }
   contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
   focusTarget: panel.loadedContent
+
+  Behavior on contentWidth {
+    enabled: panel.open && panel.heightLive && panel.morph >= 1 && Commons.Style.duration(210) > 0
+    NumberAnimation {
+      duration: Commons.Style.duration(210)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Commons.Style.easeOut
+    }
+  }
 
   // Back to the first control on every open. Called by name: the content is
   // built from a Component, so its type is only known at run time.
@@ -56,13 +79,20 @@ KeyboardPanel {
       services: panel.services
       links: panel.links
       audioSink: panel.audioSink
+      audioManager: panel.audioManager
       audioPanelId: panel.audioPanelId
       wifi: panel.wifi
       bluetooth: panel.bluetooth
       wifiPanelId: panel.wifiPanelId
       bluetoothPanelId: panel.bluetoothPanelId
+      powerPanelId: panel.powerPanelId
+      displays: panel.displays
+      displaysPanelId: panel.displaysPanelId
       powerProfile: panel.powerProfile
       brightness: panel.brightness
+      mediaService: panel.mediaService
+      screenWidth: panel.screenW
+      panelOpen: panel.open
       width: parent ? parent.width : implicitWidth
       onCloseRequested: panel.close()
       onPanelRequested: function(id) { if (typeof panel.summon === "function") panel.summon(id) }

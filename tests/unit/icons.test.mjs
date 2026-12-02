@@ -8,8 +8,9 @@ const ALL_KEYS = [
   "grid",
   "terminal", "browser", "code", "note", "empty", "generic",
   "previous", "next", "play", "pause",
-  "controlCenter", "nightlight", "stayAwake", "doNotDisturb",
+  "controlCenter", "controlCenterToggles", "nightlight", "stayAwake", "doNotDisturb",
   "speaker", "speakerMuted", "brightness", "wifi", "bluetooth", "chevron",
+  "battery", "batteryCharging",
 ];
 
 test("every icon exports normalized PathSvg data with absolute subpath moves", () => {
@@ -24,6 +25,15 @@ test("every icon exports normalized PathSvg data with absolute subpath moves", (
       assert.match(path, /^M/, `${key}.${field} must start with absolute M`);
       assert.equal(path.includes("m"), false, `${key}.${field} must not contain relative m (breaks concatenated subpaths)`);
     }
+  }
+});
+
+test("functions shared with native indicators use the native glyph", () => {
+  // The native indicators' activeText codepoints (contract.tsv).
+  const native = { screenRecord: 0xf0ec2, screenRecording: 0xf0ec2, reminder: 0xf088c, remoteSession: 0xf08b9, passwordlessSudo: 0xf07f5 };
+  for (const [key, codepoint] of Object.entries(native)) {
+    assert.equal(Icons[key].glyph.codePointAt(0), codepoint, key);
+    assert.equal(Icons[key].glyph.length, 2, `${key} is one astral codepoint`);
   }
 });
 

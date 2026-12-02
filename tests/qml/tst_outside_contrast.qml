@@ -145,16 +145,15 @@ Item {
         for (var scale of [1, 1.4]) {
           Commons.Style.fontScale = scale
           wait(0)
-          var date = find(clock, "clockDate"), weekday = find(clock, "clockWeekday")
           var placeholder = find(title, "titleLabel"), symbol = find(title, "titleSymbol")
           var artist = find(media, "mediaArtist")
           compare(placeholder.text, strings.t("window.none"))
           // At rest, on the surface.
-          for (var x of [date, weekday, placeholder, artist]) checkText(x, [islandGround(null)], x.objectName, n, scale)
+          for (var x of [placeholder, artist]) checkText(x, [islandGround(null)], x.objectName, n, scale)
           var iconRatio = Palette.contrast(drawn(symbol.color), islandGround(null))
           verify(iconRatio >= 3, n + ": title icon " + iconRatio.toFixed(2) + ":1")
-          // Hovered and pressed buttons (clock, media), released outside.
-          for (var pair of [[clockButton, [date, weekday]], [mainButton, [artist]]]) {
+          // Hovered and pressed button (media), released outside.
+          for (var pair of [[mainButton, [artist]]]) {
             var b = pair[0]
             mouseMove(b, b.width / 2, b.height / 2); wait(0)
             verify(b.hovered, n + ": " + b.objectName + " hovered")

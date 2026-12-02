@@ -31,10 +31,12 @@ test("app kinds pick the design's icons", () => {
 test("settings fall back to defaults on missing or malformed values", () => {
   assert.deepEqual(plain(Settings.read({}, "islands")), {
     density: "compact", tier: "auto", timeFormat: "HH:mm", showTitle: true, hostWidgets: true, hosted: null, extraHosted: [], trialInstance: "",
-    locale: "auto", showMedia: true, mediaEqualizer: "animated", launcherIcon: "omarchy", titleIcon: "app", controlCenter: false,
+    locale: "auto", showMedia: true, mediaEqualizer: "animated", launcherIcon: "omarchy", titleIcon: "app", controlCenter: false, showDisplays: false, batteryPercentage: false,
   });
   assert.equal(Settings.read({ islands: { controlCenter: true } }, "islands").controlCenter, true);
   assert.equal(Settings.read({ islands: { controlCenter: "yes" } }, "islands").controlCenter, false, "only a real true turns it on");
+  assert.equal(Settings.read({ islands: { batteryPercentage: true } }, "islands").batteryPercentage, true);
+  assert.equal(Settings.read({ islands: { batteryPercentage: "yes" } }, "islands").batteryPercentage, false);
   const read = plain(Settings.read({ islands: { density: "huge", tier: "minimal", timeFormat: "", showTitle: false, hosted: ["ok.id", "../x", 3, { id: "obj.id" }, "ok.id"] } }, "islands"));
   assert.equal(read.density, "compact");
   assert.equal(read.tier, "minimal");
@@ -85,30 +87,46 @@ const ids = (entries) => entries.map((entry) => entry.id);
 test("extraHosted adds centre widgets after the right section without displacing it", () => {
   const right = stockLayout.layout.right;
   const plainEntries = plain(Settings.hostedEntries(stockLayout, Settings.read({}, "islands")));
-  assert.deepEqual(ids(plainEntries), right, "default: the right section only");
-  assert.deepEqual(plain(Settings.unnumberedIds(plainEntries)), []);
+  assert.deepEqual(ids(plainEntries), right.concat(["omarchy.indicators"]), "default: right section plus configured omarchy.indicators");
+  assert.deepEqual(plain(Settings.unnumberedIds(plainEntries)), ["omarchy.indicators"]);
 
   const read = Settings.read({ islands: { extraHosted: ["omarchy.weather", "omarchy.elsewhen", "omarchy.weather", "../x"] } }, "islands");
   assert.deepEqual(plain(read.extraHosted), ["omarchy.weather", "omarchy.elsewhen"], "validated and deduplicated");
   const entries = plain(Settings.hostedEntries(stockLayout, read));
-  assert.deepEqual(ids(entries), right.concat(["omarchy.weather", "omarchy.elsewhen"]));
+  assert.deepEqual(ids(entries), right.concat(["omarchy.weather", "omarchy.elsewhen", "omarchy.indicators"]));
   assert.deepEqual(entries.slice(0, right.length).map((entry) => entry.extra), right.map(() => undefined));
   assert.deepEqual(entries[right.length + 1], { id: "omarchy.elsewhen", settings: { cities: ["Tokyo"] }, extra: true }, "its own entry settings");
-  assert.deepEqual(plain(Settings.unnumberedIds(entries)), ["omarchy.weather", "omarchy.elsewhen"]);
+  assert.deepEqual(plain(Settings.unnumberedIds(entries)), ["omarchy.weather", "omarchy.elsewhen", "omarchy.indicators"]);
 });
 
 test("extraHosted skips natives, duplicates, unplaced ids and a disabled host", () => {
   const read = (extraHosted, more = {}) => Settings.read({ islands: Object.assign({ extraHosted }, more) }, "islands");
   // Already hosted: stays where it is and keeps its hotkey number.
   const dup = plain(Settings.hostedEntries(stockLayout, read(["omarchy.audio"])));
-  assert.deepEqual(ids(dup), stockLayout.layout.right);
-  assert.deepEqual(plain(Settings.unnumberedIds(dup)), []);
+  assert.deepEqual(ids(dup), stockLayout.layout.right.concat(["omarchy.indicators"]));
+  assert.deepEqual(plain(Settings.unnumberedIds(dup)), ["omarchy.indicators"]);
   // Drawn natively, or not in bar.layout (the shell would not grant it an API).
-  assert.deepEqual(ids(plain(Settings.hostedEntries(stockLayout, read(["omarchy.clock", "omarchy.media", "user.missing"])))), stockLayout.layout.right);
-  // Also adds to an explicit `hosted` list.
+  assert.deepEqual(ids(plain(Settings.hostedEntries(stockLayout, read(["omarchy.clock", "omarchy.media", "user.missing"])))), stockLayout.layout.right.concat(["omarchy.indicators"]));
+  // Explicit `hosted` list is never silently overridden for omarchy.indicators.
   assert.deepEqual(ids(plain(Settings.hostedEntries(stockLayout, read(["omarchy.weather"], { hosted: ["omarchy.power"] })))), ["omarchy.power", "omarchy.weather"]);
   assert.deepEqual(plain(Settings.hostedEntries(stockLayout, read(["omarchy.weather"], { hostWidgets: false }))), []);
   assert.deepEqual(plain(Settings.read({ islands: { extraHosted: "omarchy.weather" } }, "islands").extraHosted), []);
+});
+
+test("omarchy.indicators preserves native settings and respects layout removal", () => {
+  const customLayout = {
+    layout: {
+      centerBegin: [{ id: "omarchy.indicators", items: ["ScreenRecording", "PasswordlessSudo"], alwaysShow: false }],
+      right: ["omarchy.power"],
+    },
+  };
+  const entries = plain(Settings.hostedEntries(customLayout, Settings.read({}, "islands")));
+  assert.deepEqual(entries, [
+    { id: "omarchy.power", settings: {} },
+    { id: "omarchy.indicators", settings: { items: ["ScreenRecording", "PasswordlessSudo"], alwaysShow: false }, extra: true },
+  ]);
+  const withoutIndicators = { layout: { right: ["omarchy.power"] } };
+  assert.deepEqual(ids(plain(Settings.hostedEntries(withoutIndicators, Settings.read({}, "islands")))), ["omarchy.power"]);
 });
 
 test("palette helpers", () => {
@@ -125,8 +143,8 @@ test("palette helpers", () => {
 });
 
 test("clock parts per tier", () => {
-  assert.deepEqual(plain(Clock.partsFor("full")), { date: true, weekday: true });
-  assert.deepEqual(plain(Clock.partsFor("compact")), { date: true, weekday: false });
+  assert.deepEqual(plain(Clock.partsFor("full")), { date: false, weekday: false });
+  assert.deepEqual(plain(Clock.partsFor("compact")), { date: false, weekday: false });
   assert.deepEqual(plain(Clock.partsFor("minimal")), { date: false, weekday: false });
 });
 

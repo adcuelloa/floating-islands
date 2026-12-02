@@ -84,13 +84,13 @@ test("quoted literals do not trigger seconds, date/weekday, or minute insertion"
   assert.equal(ClockFormat.withSeconds("yyyy-MM-dd HH:mm"), "yyyy-MM-dd HH:mm:ss");
 });
 
-test("partsFor suppresses supplementary date/weekday whenever format already includes them", () => {
-  for (const fmt of ["HH:mm", "h:mm AP", "HH:mm:ss", "'UTC' HH:mm", "HH"]) {
-    assert.deepEqual(ClockFormat.partsFor("full", fmt), { date: true, weekday: true }, fmt);
-    assert.deepEqual(ClockFormat.partsFor("compact", fmt), { date: true, weekday: false }, fmt);
-    assert.deepEqual(ClockFormat.partsFor("minimal", fmt), { date: false, weekday: false }, fmt);
-  }
+test("partsFor omits supplementary date/weekday to match Omarchy native formats", () => {
   for (const fmt of [
+    "HH:mm",
+    "h:mm AP",
+    "HH:mm:ss",
+    "'UTC' HH:mm",
+    "HH",
     "dddd HH:mm",
     "dddd h:mm AP",
     "dddd HH:mm:ss",

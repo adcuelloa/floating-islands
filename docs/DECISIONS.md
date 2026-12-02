@@ -63,5 +63,73 @@ prototype, and why.
   while this bar is loaded.
 - **Activation is a trial by default.** It is bound to the Hyprland instance
   and ends at the next login on its own (ARCHITECTURE.md, Trial mode).
+- **Control Center bar order is presentation only (CC8.2, CC8.5).** With the
+  Control Center enabled and no explicit `hosted` list, the status island
+  draws `[indicators] [others] [Bluetooth] [Wi-Fi] [Audio] [Displays]
+  [Control Center] [Battery]`. Each indicator is its own native instance and
+  button. `WidgetHosting.numberOrder` keeps `SUPER+CTRL+1..9` in configured
+  order. A hidden Displays button stays mounted and keeps its number, so no
+  later shortcut shifts.
 - **Rollback never depends on the shell.** It uses `omarchy bar reset` when
   available, and `jq` on `shell.json` otherwise.
+
+- **Responsive layout as a flex row (CC8.6.3).** The launcher and the status
+  island are fixed; the title and media islands are flexible. The clock is
+  centred while it can be and shifted whole when it cannot, compacting
+  through its existing `maximumWidth`; it is hidden rather than drawn over a
+  neighbour. Tiers weigh only the fixed islands, so either flexible island
+  can hide before the other. To make room for the clock, only the status
+  shortcuts the Control Center already covers (Displays, Bluetooth, Wi-Fi,
+  stock audio) are hidden, through the existing `replacedIds`, so the
+  widgets stay mounted and numbered. No generic layout engine or overflow
+  menu.
+- **Over-wide optional widgets give way (CC8.6.3.2, owner-approved option
+  C).** When the status island would cover the workspaces even with those
+  shortcuts hidden, optional hosted widgets are omitted through the same
+  `replacedIds`, one at a time: one the Control Center still reaches
+  (*All panels*) first, then the widest. Critical warnings, the Control
+  Center and Battery are never omitted, and nothing is omitted for the
+  clock. Decisions use the settled width of each candidate presentation,
+  stick until their own restore fits with hysteresis, are per output and
+  are never saved. Below the essential minimum the overlap is reported as a
+  physical limitation. Owner decisions recorded with it: Audio's partial
+  parity only as temporary degradation; Battery before the clock; the clock
+  may be lost when its minimum cannot fit; the three extra read-only
+  Reminder reads per output at mount; the removal of the unused indicator
+  strip.
+- **Held presses never act after relocation.** The native buttons decide a
+  click from a hover state that only pointer motion updates. A hosted slot
+  whose drawn box moves away from a held pointer disables its widget until
+  the release, which makes Qt cancel the grab. The check runs on the
+  geometry-change signals of the pressed widget and each ancestor, so it
+  happens as the layout changes, before any later release is delivered
+  (CC8.6.5); a per-press `FrameAnimation` remains only as a backstop.
+  Supported Qt Quick only: change signals, `Item.enabled` and the delivery
+  agent's grab cancellation. No synthetic event, mask change or deferred
+  layout.
+- **Recording reads are ordered (CC8.6.5, CC8.6.7, CC8.6.9, CC8.6.11).** A change in whether
+  the native indicator reports active (including across hosting changes)
+  bumps an observation counter that every `--status` read and every click
+  records. A superseded read establishes and authorises nothing; ambiguous
+  inactivity is confirmed only by a read started after it. A click is
+  voided by any later observation and authorised only by its own read,
+  matching what the tile showed. Every terminal outcome (success, failure,
+  timeout, failure to start) checks supersession first, through one
+  completion rule: an older failure never erases a newer active state or
+  drops a newer confirmation, and a late exit after a timeout is ignored.
+  The authorised command's end is ordered the same way: superseded, it is
+  released by that rule, so its failure is never shown over a newer state.
+  No session IDs or other authority: the
+  native indicator and `--status` remain the only sources.
+- **Quick Settings follow native authority.** Screen Recording and
+  Passwordless Sudo read the hosted native indicators' own state, which
+  Omarchy's helpers refresh on every change, instead of probing again;
+  Remote Session reads the native service. An unread state is unknown,
+  never off. The action follows the observed state: Stop while recording,
+  revoke only for sudo, and while sudo is not reported active the
+  owner-approved native Setup › Security menu (`omarchy-menu summon
+  setup.security`; the tile never grants). A state the native contract
+  cannot establish (sudo or a remote session not reported active, a native
+  recording change from active) is never shown as off; a native recording
+  change from active is settled by one coalesced `--status` read. The unused `ControlCenterIndicators`
+  header strip and its adapter were removed, since the tiles cover it.

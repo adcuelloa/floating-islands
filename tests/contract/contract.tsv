@@ -11,6 +11,14 @@
 # A trailing ? (F?, E?) marks a conditional dependency: only an opt-in feature
 # uses it (the experimental Control Center, bar.islands.controlCenter). It
 # still fails the check; check-contract.sh --advisory reports it as WARN.
+# A trailing + (F+, E+) marks a newer-upstream capability: the code detects it
+# at run time and has a safe fallback, and the supported baseline (4.5.0-3)
+# may lack it. A + row may carry a sixth field, a fixed string that marks the
+# capability as present; without one, the file existing does. Absent, it is
+# reported ABSENT (WARN with --advisory, FAIL with --capabilities, which CI
+# runs against Omarchy 4.6.0rc1). Present, its pattern is required like any
+# other row's: present but incompatible always fails. A + row is always
+# conditional.
 
 # --- manifest and bar selection
 manifest	$OMARCHY/bin/omarchy-plugin-validate	F	'.schemaVersion == 1'	manifest schemaVersion 1 accepted
@@ -107,6 +115,35 @@ widgets	$OMARCHY/shell/shell.qml	F	widgetApi.widgets = shell.publicBarWidgetSnap
 widgets	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	typeof bar.barSizeFor === "function"	hosted panels clear the islands via barSizeFor
 widgets	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	root.bar.targetBelongsToWindow(target, root.anchorWindow)	click-target forwarding
 
+# --- native indicators hosted through the registry and the bar facade
+indicators	$OMARCHY/shell/Ui/BarWidget.qml	F	property string fixedEdge: "center"	the host fixes the end of the indicator slot
+indicators	$OMARCHY/shell/Ui/BarWidget.qml	F	bar.moduleWidgets(moduleName)	native refresh fans out across hosted instances and outputs
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	setting("alwaysShow", false)	explicit reveal preference survives hosting
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	function setIndicatorAreaHovered(hovered)	the native widget handles pointer reveal
+indicators	$OMARCHY/shell/Ui/WidgetButton.qml	F	property string tooltipText: ""	native text supplies hosted indicator tooltips
+indicators	$OMARCHY/shell/Ui/WidgetButton.qml	F	property bool concealed: false	hidden indicators are excluded from tooltip hit testing
+indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	property bool active: false	remote-session activity is read by the native widget
+indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	property var peers: []	remote-session tooltip stays native
+indicators	$OMARCHY/shell/services/PluginFirstPartyServiceApi.qml	F	function refresh()	remote-session refresh stays native
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	if (settings.items && typeof settings.items.length === "number" && settings.items.length > 0) source = settings.items	with the Control Center, the bar shows its indicator subset through the native items setting
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F?	readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]	Settings.DEFAULT_INDICATOR_IDS mirrors the native default inventory, so a new upstream indicator is reviewed before the Control Center subset can omit it
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F+	readonly property real alongStart: root.fixedAtStart ? 0 : -reach	the idle reveal zone reaches outside the widget; the hosted slot clips it to zero width with the Control Center	objectName: "hiddenBlockZone"
+indicators	$OMARCHY/shell/plugins/panels/audio/manifest.json	F?	"category": "Audio"	the audio group in the Control Center bar order is found by registry category
+indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	F?	"setup.security.passwordless-sudo": {"icon":"󰟵","label":"Passwordless Sudo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless"}	with the Control Center, the native menu is the graphical grant route while no indicator is active
+indicators	$OMARCHY/default/omarchy/omarchy-menu.jsonc	E?	"setup\.security": \{"icon":"[^"]*","label":"Security"\}	the inactive Passwordless Sudo tile opens the native menu at Setup › Security
+indicators	$OMARCHY/bin/omarchy-menu	F?	exec omarchy-shell shell summon omarchy.menu "$(menu_payload "$route")"	omarchy-menu summon <route> opens the native menu at a route (the inactive Passwordless Sudo tile)
+indicators	$OMARCHY/shell/plugins/bar/indicators/ScreenRecording.qml	F?	activeText: "󰻂"	the Control Center Screen Recording tile draws the same native glyph (Icons.screenRecord)
+indicators	$OMARCHY/shell/plugins/bar/indicators/Reminder.qml	F?	activeText: "󰢌"	the Control Center Reminder tile draws the same native glyph (Icons.reminder)
+indicators	$OMARCHY/shell/plugins/bar/indicators/RemoteSession.qml	F?	activeText: "󰢹"	the Control Center Remote Session tile draws the same native glyph (Icons.remoteSession)
+indicators	$OMARCHY/shell/plugins/bar/indicators/PasswordlessSudo.qml	F?	activeText: "󰟵"	the Control Center Passwordless Sudo tile draws the same native glyph (Icons.passwordlessSudo)
+indicators	$OMARCHY/shell/plugins/bar/indicators/PasswordlessSudo.qml	F	command: ["omarchy-sudo-passwordless", "--disable"]	the Passwordless Sudo tile revokes with the native indicator's own command
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	property var indicatorActiveStates: ({})	the Control Center follows the hosted native indicators' state (ControlCenter.nativeIndicatorState)
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	readonly property var indicatorEntries:	the Control Center knows which indicators a native instance shows
+indicators	$OMARCHY/shell/plugins/bar/widgets/Indicators.qml	F	function entryId(entry)	the Control Center names a native instance's indicators
+indicators	$OMARCHY/bin/omarchy-capture-screenrecording	F	omarchy-shell -q omarchy.indicators refresh	the recorder announces start and stop, so the tile follows without a probe
+indicators	$OMARCHY/bin/omarchy-sudo-passwordless	F	omarchy-shell -q omarchy.indicators refresh	the sudo helper announces grant, revoke and expiry, so the tile follows without a probe
+indicators	$OMARCHY/shell/Ui/WidgetButton.qml	F?	property string fontFamily: bar ? bar.fontFamily : Style.font.family	native glyphs in the Control Center use the shell font the native buttons use
+
 # --- media (Milestone 2: the native media island reads Omarchy's media service)
 media	$OMARCHY/shell/shell.qml	F	var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]	bar plugins get the media service proxy
 media	$OMARCHY/shell/services/PluginShellApi.qml	F	function firstPartyServiceFor(id) {	firstPartyServiceFor on the scoped shell
@@ -126,6 +163,10 @@ panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	required property QtObject bar	given
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property var owner	KeyboardPanel.owner (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property bool centerOnBar	KeyboardPanel.centerOnBar (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property int padding	KeyboardPanel.padding (calendar and Control Center set or read it)
+panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property var borderSpec:	KeyboardPanel.borderSpec (ControlCenterPanel overrides outer popup border)
+panel	$OMARCHY/shell/Commons/qmldir	E	^singleton Border 1\.0 Border\.qml$	Commons.Border
+panel	$OMARCHY/shell/Commons/Border.qml	F	function none() {	Border.none() removes outer popup border
+panel	$OMARCHY/shell/Commons/Border.qml	F	function flat(color, width) {	Border.flat() sets uniform outer popup border
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property Item focusTarget	KeyboardPanel.focusTarget (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property Component content	KeyboardPanel.content (calendar and Control Center set or read it)
 panel	$OMARCHY/shell/Ui/KeyboardPanel.qml	F	property bool open	KeyboardPanel.open (calendar and Control Center set or read it)
@@ -197,6 +238,7 @@ quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "activeTop
 quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "monitorFor"	per-output adapters
 quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "refreshWorkspaces"	workspace refresh
 quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "toplevels"	workspace occupancy
+quickshell	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	E	name: "dispatch"	workspace focus dispatch
 quickshell	$QS/Io/quickshell-io.qmltypes	E	"Quickshell.Io/FileView	state files
 quickshell	$QS/Io/quickshell-io.qmltypes	E	"Quickshell.Io/Process	bar-off probe
 geometry	$OMARCHY/shell/Commons/Style.qml	F	gapsOut = Math.max(0, Math.round(n / 2))	Style.gapsOut is half of gaps_out (panelBarSize compensates it)
@@ -276,6 +318,12 @@ ccdash	/usr/lib/qt6/qml/QtQuick/plugins.qmltypes	F?	"QtQuick/Shortcut 2.5",	Tab 
 # --- Control Center power profile: power-profiles-daemon, Omarchy's helper
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	exports: ["Quickshell.Services.UPower/UPower 0.0"]	the UPower singleton (onBattery: which source a request is for)
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "onBattery"	the power source, with a change signal
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "displayDevice"	the primary battery device for native battery status
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "isPresent"	whether a battery is present on this machine
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "percentage"	battery charge fraction 0..1
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "timeToEmpty"	estimated seconds remaining on battery
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	name: "timeToFull"	estimated seconds until full charge
+ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	exports: ["Quickshell.Services.UPower/UPowerDeviceState 0.0"]	battery charging/discharging/full enum
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	exports: ["Quickshell.Services.UPower/PowerProfiles 0.0"]	the PowerProfiles singleton (changes made anywhere)
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	Signal { name: "profileChanged"	followed for external changes
 ccpower	$QS/Services/UPower/quickshell-service-upower.qmltypes	F?	values: ["PowerSaver", "Balanced", "Performance"]	the enum order ControlCenter.js profileName maps
@@ -299,3 +347,11 @@ ccbright	$QS/Io/quickshell-io.qmltypes	F?	Signal { name: "fileChanged"	the chang
 ccbright	$QS/Io/quickshell-io.qmltypes	F?	Method { name: "reload"	rereads on a notification, an open or a write
 ccbright	$QS/Io/quickshell-io.qmltypes	F?	name: "loadFailed"	an unreadable or vanished device reads as unavailable
 ccbright	$QS/Io/FileView.qml	F?	property bool preload: this.__preload;	a watch-only FileView (preload false) never reads
+
+# --- Control Center displays (adapters/DisplaysAdapter.qml, CC7.1/CC7.2)
+ccdisplays	$OMARCHY/bin/omarchy-monitor-state	F?	hyprctl monitors all -j	read-only native display state helper
+ccdisplays	$OMARCHY/bin/omarchy-hyprland-monitor-persist	F+	omarchy-hyprland-monitor-identity	native physical-identity persistence on confirm
+ccdisplays	$OMARCHY/bin/omarchy-hyprland-monitor-identity	F+	printf '%s\n' "${identity//[$'\t\n']/ }"	one identity line per connector (display-tx keeps the first line and verifies the persisted rows by it)
+ccdisplays	$OMARCHY/bin/omarchy-display-text-size	F?	set_base_size	non-transactional global desktop text size helper
+ccdisplays	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	F?	name: "monitors"	reactive Hyprland monitor list
+ccdisplays	$QS/Hyprland/_Ipc/quickshell-hyprland-ipc.qmltypes	F?	name: "lastIpcObject"	per-monitor IPC details without polling

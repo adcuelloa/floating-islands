@@ -11,8 +11,10 @@ Floating Islands is licensed under the **MIT License** ([LICENSE](../LICENSE)), 
 | QML, JavaScript, shell scripts, tests, docs | Written for this project | **Original** | MIT (`LICENSE`) |
 | Translations (`plugin/i18n/{en,es,ja}.json`) | Written for this project | **Original** | MIT (`LICENSE`) |
 | Test fixture (`tests/qml/assets/app-icon.png`) | Synthetic 32×32 test PNG created for `tst_components` / title icon fallback tests | **Original** | MIT (`LICENSE`) |
-| Interface stroke icons in `plugin/theme/Icons.js` (21 icons) | Derived from pinned [Lucide](https://lucide.dev/) `1.79.0` (`c26ce5515667640ca2753e095ba319d225fc0d8d`) | **Resolved on current tree** | ISC (Lucide) & MIT (Feather for `terminal`, `monitor`, `moon`, `chevron-right`) — see [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) |
+| Interface stroke icons in `plugin/theme/Icons.js` (33 icons) | Derived from pinned [Lucide](https://lucide.dev/) `1.79.0` (`c26ce5515667640ca2753e095ba319d225fc0d8d`, 27 icons) and `0.469.0` (`ea0ac2f92b073b82ef851e11d6d179a9a419e640`, 6 icons) | **Resolved on current tree** | ISC (Lucide) & MIT (Feather-derived icons listed in [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)) |
+| Control Center bar symbol (`controlCenterToggles`) | Two capsules with opposite knobs on a 24×24 grid. Added in `9194701` (2026-11-27) to replace `sliders-horizontal`, with no recorded source. The motif resembles the macOS Control Center symbol, which the design skill names as a visual reference; the path data is plain primitives (two capsules, two circles) and matches no Lucide icon at `1.79.0` or `0.469.0` (`toggle-left`/`toggle-right` are one 20×14 pill) | **Origin not established** | Distributed in this repository under MIT (`LICENSE`); authorship is unconfirmed: confirm it was drawn for this project, or replace it with a sourced icon |
 | Native Omarchy icons & application icons | Loaded at runtime from Omarchy's icon font (`\ue900`), hosted stock widgets, and `DesktopEntries` | **Runtime / not bundled** | Not stored in this repository |
+| Native indicator glyphs (`screenRecord` U+F0EC2, `remoteSession` U+F08B9, `passwordlessSudo` U+F07F5, `reminder` U+F088C) | Codepoints of Omarchy's own indicators, drawn at runtime in the shell font (JetBrainsMono Nerd Font, which `omarchy` depends on; OFL-1.1) | **Runtime / not bundled** | Only the codepoints are stored; CI installs the pinned `ttf-jetbrains-mono-nerd-basic` package to measure them and does not redistribute it |
 | Design tokens (dimensions, alpha ratios, durations) | Functional layout, contrast, and timing parameters re-expressed natively against Omarchy's `Commons.Color` and `Commons.Style` | **Reviewed** | Ordinary functional layout, contrast, and timing parameters; no themes, wallpapers, or fonts are bundled (all remain owned by Omarchy) |
 
 ### Lucide Icon Mapping (`plugin/theme/Icons.js`)
@@ -47,6 +49,27 @@ Modifications applied to upstream SVGs:
 | `wifi` | `wifi` | ISC | Replaced earlier original icon for visual consistency |
 | `bluetooth` | `bluetooth` | ISC | Replaced earlier original icon for visual consistency |
 | `chevron` | `chevron-right` | MIT (Feather) | Replaced earlier original icon for visual consistency |
+| `check` | `check` | MIT (Feather) | Connected / selected items |
+| `lock` | `lock` | MIT (Feather) | Secured Wi-Fi networks |
+| `mic` (`microphone`) | `mic` | ISC | Microphone indicator and Quick Settings toggle |
+| `refresh` | `refresh-cw` | ISC | Wi-Fi scan / refresh |
+| `stop` | `square` | MIT (Feather) | Rendered filled (`stroke` + `fill`): the Stop action of an active recording |
+| `systemUpdate` | `download` | MIT (Feather) | System Update status and action |
+
+Aliases reuse a mapped icon and add no path data: `microphone` = `mic`, `displays` = `empty` (`monitor`).
+
+#### Icons From Lucide `0.469.0`
+
+Pinned: `lucide-icons/lucide` tag `0.469.0`, commit `ea0ac2f92b073b82ef851e11d6d179a9a419e640`. These paths match that release exactly (after the same primitive-to-path conversion). Lucide later redrew them (`battery`, `battery-charging` in #3083; `mic-off` in #2823; `zap` in #4536), removed `music`, and made `trash-2` an alias of a redrawn `trash`, so `1.79.0` has no equivalent with the same geometry. Re-deriving them from `1.79.0` would change accepted visuals and is a separate decision.
+
+| `Icons.js` Key | Upstream Lucide Icon | Upstream License | Notes |
+|---|---|---|---|
+| `battery` | `battery` | ISC | Added by Lucide after the Feather fork |
+| `batteryCharging` | `battery-charging` | ISC & MIT (Feather lineage) | |
+| `microphoneOff` | `mic-off` | ISC & MIT (Feather lineage) | |
+| `power` | `zap` | ISC & MIT (Feather lineage) | Power / Battery & Power |
+| `music` | `music` | MIT (Feather) | Media |
+| `forget` | `trash` | MIT (Feather) | Forget a paired Bluetooth device |
 
 The repository contains **no** wallpapers, themes, fonts, personal configuration, credentials, or desktop screenshots; Omarchy retains ownership of themes, wallpapers, fonts, and core services. Test fixtures use synthetic IDs (`user.audio`, `user.lock`) and generic connector names (`eDP-1`).
 

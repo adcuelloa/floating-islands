@@ -11,7 +11,7 @@ import "../../plugin/widgets"
 Item {
   id: scene
   width: 800
-  height: 600
+  height: 800
 
   Theme { id: testTheme }
 
@@ -47,7 +47,8 @@ Item {
 
   ControlCenterView {
     id: view
-    y: 120
+    x: 340
+    y: 40
     width: 316
     theme: testTheme
     strings: testStrings
@@ -90,10 +91,10 @@ Item {
     }
 
     function test_showsTheNodesState() {
-      compare(audio.statusText, "50 %")
+      compare(audio.statusText, "50%")
       compare(find(audio, "audioDevice").text, "Speakers")
       speakers.audio.volume = 0.3
-      compare(audio.statusText, "30 %", "a change made elsewhere shows at once")
+      compare(audio.statusText, "30%", "a change made elsewhere shows at once")
       speakers.audio.muted = true
       compare(audio.statusText, "controlCenter.muted")
       compare(audio.controls()[0].Accessible.checked, true)
@@ -127,7 +128,7 @@ Item {
     // A level above 100 % set elsewhere is shown as it is; the slider sits at its end.
     function test_louderThanTheSlider() {
       speakers.audio.volume = 1.2
-      compare(audio.statusText, "120 %")
+      compare(audio.statusText, "120%")
       compare(slider().shown, 1)
     }
 
@@ -171,7 +172,7 @@ Item {
       verify(!audio.pending, "the old request is dropped")
       verify(!audio.failed)
       compare(find(audio, "audioDevice").text, "Headset")
-      compare(audio.statusText, "20 %")
+      compare(audio.statusText, "20%")
       audio.setVolume(0.4)
       compare(headset.audio.volume, 0.4)
       compare(stuck.audio.volume, 0.9, "the old node got only its own request")
@@ -206,11 +207,10 @@ Item {
     function test_sliderFocusHalo() {
       var s = slider()
       var halo = find(s, "sliderFocusRing")
-      var handle = find(s, "sliderHandle")
       audio.keyboardShown = true
       s.forceActiveFocus()
       verify(halo.visible)
-      verify(halo.width > handle.width, "around the handle, not on it")
+      verify(halo.width >= s.width, "surrounds the capsule track")
       verify(halo.height <= s.height, "inside the slider's own height")
       audio.forceActiveFocus()
       verify(!halo.visible)
@@ -228,7 +228,7 @@ Item {
       speakers.ready = false
       compare(audio.statusText, "controlCenter.noOutput", "a node not yet bound is unavailable")
       speakers.ready = true
-      compare(audio.statusText, "50 %")
+      compare(audio.statusText, "50%")
     }
 
     function test_adapterFollowsPipewire() {
@@ -250,13 +250,21 @@ Item {
         for (var i = 0; i < item.children.length; i++) walk(item.children[i])
       }
       walk(view)
-      compare(more, null, "no audio panel hosted: no link")
+      compare(more, null, "no audio panel or manager: no link")
       view.audioPanelId = "user.audio"
+      wait(10)
       walk(view)
       verify(more !== null)
+      waitForRendering(more)
       mouseClick(more)
+      wait(20)
+      compare(view.page, "audio", "moreAudio opens internal Audio detail page")
+      var openPanel = find(view, "audioOpenPanel")
+      verify(openPanel !== null && openPanel.visible)
+      mouseClick(openPanel)
       compare(panelSpy.count, 1)
       compare(panelSpy.signalArguments[0][0], "user.audio")
+      view.showMain()
     }
 
     function test_viewKeepsItsHeight() {

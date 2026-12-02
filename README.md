@@ -33,13 +33,13 @@ Hover to preview or click to pin inline transport controls (`prev`, `play/pause`
 
 ## Features
 
-- **Floating island layout:** Launcher + workspace indicators, elastic active-window title with application icon, centered clock, dynamic media island, and a dedicated hosted status island — with per-output responsive tiers (`full`, `compact`, `minimal`) computed from measured widths rather than fixed pixel breakpoints.
+- **Floating island layout:** Launcher + workspace indicators, elastic active-window title with application icon, centered clock, dynamic media island, and a dedicated hosted status island — laid out per output like a flex row from measured widths rather than fixed pixel breakpoints: the title and media islands shrink and hide on their own, the clock shifts rather than overlap, and (with the Control Center) redundant status shortcuts give way while it offers them, then over-wide optional widgets rather than cover the workspaces.
 - **Native Omarchy integration:**
   - Hosts stock and third-party right-section widgets via Omarchy's public `PluginBarApi` contract (`SUPER+CTRL+1..9` numbered shortcuts, `SUPER+CTRL+ALT+*` named shortcuts, and one-panel-at-a-time handover).
   - Binds to `Commons.Color` and `Commons.Style` (live dark/light theme adaptation, reduced-motion support, and `bar.position: "bottom"` support).
   - Uses the `omarchy-bar` layer-shell namespace, explicit `exclusiveZone`, and an island-only input mask without taking keyboard focus on the bar surface so clicks outside the islands pass through to windows beneath.
 - **Native popouts & i18n:** Native Calendar panel (`SUPER+CTRL+ALT+D`), native Media island (hover preview + click pin), bar-drawn tooltips, and English (`en`), Spanish (`es`), and Japanese (`ja`) catalogs under `plugin/i18n/`.
-- **Experimental Control Center (opt-in, work in progress):** Disabled by default (`bar.islands.controlCenter: false`). Grouped keyboard-accessible dashboard (Night Light, Stay Awake, Do Not Disturb, Pipewire audio output, Wi-Fi/Bluetooth toggles, UPower power profiles, and event-driven built-in display brightness) under active community design in [docs/CONTROL_CENTER_RFC.md](docs/CONTROL_CENTER_RFC.md).
+- **Experimental Control Center (opt-in, work in progress):** Disabled by default (`bar.islands.controlCenter: false`). Grouped keyboard-accessible dashboard (a 5×2 Quick Settings grid with Night Light, Stay Awake, Do Not Disturb, Microphone, Reminder, Screen Recording, Remote Session, Passwordless Sudo, Displays and System Update; Pipewire audio output, Wi-Fi/Bluetooth toggles, UPower power profiles, and event-driven built-in display brightness) under active community design in [docs/CONTROL_CENTER_RFC.md](docs/CONTROL_CENTER_RFC.md).
 
 ## Installation, Trial & Recovery
 
@@ -148,7 +148,10 @@ Configured under `bar.islands` in `~/.config/omarchy/shell.json` (hot-reloads au
 | `mediaEqualizer` | `animated`, `static` | `animated` |
 | `launcherIcon` | `omarchy` (Omarchy logo glyph), `grid` (generic app grid) | `omarchy` |
 | `controlCenter` | boolean: experimental Control Center entry and panel | `false` |
+| `showDisplays` | boolean: keep the Displays button on the bar while the Control Center is enabled | `false` |
 | `titleIcon` | `app` (application icon with symbol fallback), `symbol` (monochrome symbol) | `app` |
+
+With the Control Center enabled, the status island leads with the active native indicators (one button each, shown only while active), then other hosted widgets (tray, third-party plugins) in their configured order, Bluetooth, Wi-Fi, the audio widgets, Displays (only with `showDisplays`), the Control Center and Battery. An explicit `hosted` list keeps its own order. `SUPER+CTRL+1..9` keep counting in configured order either way.
 
 `extraHosted` brings placed stock widgets from other sections into the status island without replacing `bar.layout.right`. They keep their named shortcuts (`SUPER+CTRL+ALT+E` for World Clock, `SUPER+CTRL+ALT+W` for Weather) without shifting `SUPER+CTRL+1..9`.
 
@@ -203,4 +206,4 @@ Floating Islands is being built as a community-driven open-source project before
 
 Built for the [Omarchy](https://omarchy.org) shell (MIT), implementing its public bar and widget-hosting contracts. Documentation screenshots show standard Omarchy `4.5.0-3` desktop UI and minimal backgrounds shipped in the MIT-licensed `omarchy` package (`omarchy.webp` and `1-color-fade.webp`).
 
-Licensed under **MIT** ([LICENSE](LICENSE), `Copyright (c) 2026 Floating Islands contributors`), with pinned Lucide (`1.79.0`) interface icon notices (ISC and applicable Feather MIT) in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). See [docs/LICENSING.md](docs/LICENSING.md) for detailed provenance and design-token records.
+Licensed under **MIT** ([LICENSE](LICENSE), `Copyright (c) 2026 Floating Islands contributors`), with pinned Lucide (`1.79.0`, and `0.469.0` for six icons) interface icon notices (ISC and applicable Feather MIT) in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). See [docs/LICENSING.md](docs/LICENSING.md) for detailed provenance and design-token records.

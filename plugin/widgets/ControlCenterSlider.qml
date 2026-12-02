@@ -1,10 +1,12 @@
 import QtQuick
+import "../components"
 import "../logic/ControlCenter.js" as Model
 
-// A horizontal 0-1 slider in the islands' style. It shows `value` (set from
-// outside, never kept here) and emits moved() with the value asked for:
-// pointer drag or click, Left/Down and Right/Up by a step, Page keys by two,
-// Home and End to the ends.
+// A thick, accessible horizontal 0-1 capsule slider inspired by One UI and
+// macOS desktop controls. It shows `value` (set from outside, never kept here)
+// and emits moved() with the value asked for: pointer drag or click, Left/Right
+// by a step, Page keys by two, Home and End to the ends. Optionally hosts an
+// integrated icon inside the left end of the capsule.
 Item {
   id: root
 
@@ -13,15 +15,22 @@ Item {
   property bool keyboardShown: false
   property string accessibleName: ""
   property string valueText: ""
+  // Optional stroke icon (from theme/Icons.js) rendered inside the left end
+  // of the thick capsule track.
+  property var icon: null
+  // Dim the active fill (e.g. while audio is muted) without disabling drag.
+  property bool mutedFill: false
 
   signal moved(real value)
 
   readonly property real s: theme.m.scale
   readonly property real shown: Model.clampVolume(value)
+  readonly property real focusPad: Math.round(2 * s)
+  readonly property real trackHeight: Math.round(32 * s)
 
   function ask(v) { if (root.enabled) root.moved(Model.clampVolume(v)) }
 
-  implicitHeight: Math.round(28 * s)
+  implicitHeight: trackHeight + 2 * focusPad
   // Disabled (no device), Qt drops its focus and skips it on Tab.
   activeFocusOnTab: true
   opacity: root.enabled ? 1 : 0.55
@@ -47,34 +56,14 @@ Item {
     event.accepted = true
   }
 
-  Rectangle {
-    id: track
-
-    anchors.verticalCenter: parent.verticalCenter
-    width: parent.width
-    height: Math.round(6 * root.s)
-    radius: height / 2
-    color: root.theme.hover
-    border.width: root.activeFocus && root.keyboardShown ? 1 : 0
-    border.color: root.theme.accent
-
-    Rectangle {
-      width: Math.max(track.height, track.width * root.shown)
-      height: parent.height
-      radius: parent.radius
-      color: root.theme.accent
-    }
-  }
-
-  // The keyboard focus halo: the handle's own accent border sat next to the
-  // accent track and read as barely there (live review, 2026-11-02); a ring
-  // around the handle shows against the panel above and below the track.
+  // Outer keyboard focus halo around the thick capsule track; fits cleanly
+  // within root.height so it is never clipped.
   Rectangle {
     objectName: "sliderFocusRing"
-    anchors.centerIn: handle
-    width: handle.width + 2 * Math.round(4 * root.s)
-    height: width
-    radius: width / 2
+    anchors.centerIn: track
+    width: track.width + 2 * root.focusPad
+    height: track.height + 2 * root.focusPad
+    radius: height / 2
     color: "transparent"
     border.width: Math.max(1, Math.round(2 * root.s))
     border.color: root.theme.accent
@@ -82,17 +71,44 @@ Item {
   }
 
   Rectangle {
-    id: handle
+    id: track
 
-    objectName: "sliderHandle"
-    x: Math.round(root.shown * (root.width - width))
+    x: root.focusPad
     anchors.verticalCenter: parent.verticalCenter
-    width: Math.round(16 * root.s)
-    height: width
-    radius: width / 2
-    color: root.theme.foreground
-    border.width: root.activeFocus && root.keyboardShown ? Math.max(1, Math.round(2 * root.s)) : 0
-    border.color: root.theme.accent
+    width: Math.max(0, parent.width - 2 * root.focusPad)
+    height: root.trackHeight
+    radius: height / 2
+    color: root.theme.raised
+    border.width: 0
+
+    // Thick capsule fill growing from the left edge. Empty at 0 % so zero
+    // is visually distinct; at >0 %, minimum width equals trackHeight so the
+    // rounded cap stays intact.
+    Rectangle {
+      id: fill
+
+      width: (!root.enabled || root.shown <= 0.005)
+        ? 0
+        : Math.min(parent.width, Math.max(parent.height, Math.round(parent.width * root.shown)))
+      height: parent.height
+      radius: parent.radius
+      color: root.mutedFill ? root.theme.track : root.theme.accent
+
+      Behavior on color { ColorAnimation { duration: root.theme.fast; easing.type: Easing.OutCubic } }
+    }
+
+    // Integrated icon inside the left circular end of the capsule; stays
+    // legible on the neutral track at 0 % and on the accent fill above 0 %.
+    StrokeIcon {
+      visible: root.icon !== null && root.icon !== undefined
+      anchors.left: parent.left
+      anchors.leftMargin: Math.round((parent.height - size) / 2)
+      anchors.verticalCenter: parent.verticalCenter
+      icon: root.icon ? root.icon : ({ stroke: "" })
+      size: Math.round(17 * root.s)
+      color: !root.enabled ? root.theme.muted
+        : (fill.width === 0 || root.mutedFill ? root.theme.foreground : root.theme.accentForeground)
+    }
   }
 
   MouseArea {
@@ -100,7 +116,10 @@ Item {
     enabled: root.enabled
     cursorShape: Qt.PointingHandCursor
     preventStealing: true
-    function at(x) { return root.width > 0 ? x / root.width : 0 }
+    function at(mx) {
+      var usable = track.width
+      return usable > 0 ? (mx - track.x) / usable : 0
+    }
     onPressed: function(mouse) { root.ask(at(mouse.x)) }
     onPositionChanged: function(mouse) { if (pressed) root.ask(at(mouse.x)) }
   }

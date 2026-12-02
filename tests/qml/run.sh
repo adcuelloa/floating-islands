@@ -11,11 +11,30 @@ trap 'rm -rf "$ui"' EXIT
 mkdir -p "$ui/qs/Ui"
 ln -s "$OMARCHY/shell/Ui/PluginBarApi.qml" "$ui/qs/Ui/PluginBarApi.qml"
 printf 'module qs.Ui\nPluginBarApi 1.0 PluginBarApi.qml\n' >"$ui/qs/Ui/qmldir"
+input="$here"
+if [[ ${ISLANDS_NATIVE_INDICATOR_TEST:-0} == 1 ]]; then
+  input="$here/../fixtures/native-indicators"
+  mkdir -p "$ui/NativeIndicators" "$ui/indicators" "$ui/Quickshell/Services/Pipewire"
+  for name in BarWidget BarIndicator BarIconButton WidgetButton OpticalGlyph BarIconContent IconContentBounds; do
+    cp "$OMARCHY/shell/Ui/$name.qml" "$ui/qs/Ui/" || exit 1
+    printf '%s 1.0 %s.qml\n' "$name" "$name" >>"$ui/qs/Ui/qmldir"
+  done
+  cp "$OMARCHY/shell/plugins/bar/widgets/Indicators.qml" "$ui/NativeIndicators/" || exit 1
+  for name in PasswordlessSudo ScreenRecording RemoteSession Reminder NightLight Dnd StayAwake; do
+    cp "$OMARCHY/shell/plugins/bar/indicators/$name.qml" "$ui/indicators/" || exit 1
+  done
+  cp "$here/stubs/Quickshell/Services/Pipewire/"* "$ui/Quickshell/Services/Pipewire/" || exit 1
+  printf 'import QtQuick\nQtObject { property var node: null; property bool enabled: false; signal peakChanged(real peak) }\n' >"$ui/Quickshell/Services/Pipewire/PwNodePeakMonitor.qml"
+  printf 'PwNodePeakMonitor 1.0 PwNodePeakMonitor.qml\n' >>"$ui/Quickshell/Services/Pipewire/qmldir"
+  printf 'module NativeIndicators\nIndicators 1.0 Indicators.qml\nsingleton FixtureConfig 1.0 FixtureConfig.qml\n' >"$ui/NativeIndicators/qmldir"
+  evidence=$(jq -n --arg path "${ISLANDS_QML_EVIDENCE_DIR:-}" '$path') || exit 1
+  printf 'pragma Singleton\nimport QtQuick\nQtObject { readonly property string evidence: %s }\n' "$evidence" >"$ui/NativeIndicators/FixtureConfig.qml"
+fi
 # Before the first TestCase starts Testlib's logger, Qt's default handler may send
 # messages to the systemd journal instead of the terminal; forcing stderr keeps
 # the first-loaded file's load-time warnings visible. stderr is replayed below.
 QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 "${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}" \
-  -import "$here/stubs" -import "$ui" -input "$here" "$@" 2>"$ui/err" | tee "$ui/log"
+  -import "$here/stubs" -import "$ui" -input "$input" "$@" 2>"$ui/err" | tee "$ui/log"
 status=${PIPESTATUS[0]}
 cat "$ui/err" >&2
 # Any logged warning fails the run, including those raised while a scene loads,

@@ -34,6 +34,14 @@ A recoverable, daily-use Omarchy floating-islands bar with:
 | **M7 — Open Source Readiness & Unified Control Center** | Public governance & docs consolidation, CI hardening (merged), plugin identity migration (`islands.bar` → `floating-islands`, merged), Upstream Watch read-only inspection stage (completed; automated reporting and canary work deferred), licensing/icon provenance resolution, community-driven Unified Control Center RFC and progressive implementation, multi-monitor & AT-SPI verification | **In Progress** |
 | **M8 — v1.0 Release** | Finalized support matrix, release notes, tagged release, post-tag install/rollback verification | Planned |
 
+### Planned Post-Completion Control Center Audits (CC10)
+
+Once the Unified Control Center feature set is complete, three focused acceptance phases run before personal daily-driver sign-off and v1.0 release:
+
+- **CC10.1 — Native Integration & Redundancy Audit:** Review all Control Center adapters, models, and views against installed Omarchy services and helpers to eliminate duplicate state ownership, competing policy logic, or unnecessary custom code.
+- **CC10.2 — Performance & Resource Consumption Audit:** Avoid unnecessary resource overhead relative to the original Omarchy shell, targeting equal or lower CPU, memory, and subprocess consumption under comparable workloads. Measurements, detailed optimization, and performance automation are explicitly deferred until the Control Center is complete.
+- **CC10.3 — Stability & Personal Daily Driver Acceptance:** Verify sustained multi-session stability, clean recovery/rollback behavior, and daily-driver readiness across real desktop workflows.
+
 ## Product Design Direction & Proposals
 
 To preserve design continuity without committing to unscheduled versions or silently expanding v1.0 acceptance criteria, items below are separated by maturity.

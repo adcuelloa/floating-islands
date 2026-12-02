@@ -554,3 +554,43 @@ test("untrusted Git error output cannot inject GitHub Actions workflow commands"
     },
   );
 });
+
+test("newer-upstream capability rows (F+): WARN when absent, ok when compatible, FAIL when present but incompatible", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "fi-watch-cap-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const realRows = contractRows(readFileSync(join(repoRoot, "tests/contract/contract.tsv"), "utf8"));
+  const caps = [...realRows.entries()].filter(([, r]) => r.area === "ccdisplays" && r.path === "bin/omarchy-hyprland-monitor-persist");
+  assert.equal(caps.length, 1);
+  const [[key, row]] = caps;
+  assert.equal(row.mode, "F");
+  assert.equal(row.conditional, true);
+
+  const tree = join(dir, "omarchy");
+  mkdirSync(join(tree, "bin"), { recursive: true });
+  const run = () => {
+    try {
+      return execFileSync(join(repoRoot, "tests/contract/check-contract.sh"), ["--advisory", "--porcelain"],
+        { env: { ...process.env, OMARCHY_PATH: tree }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      assert.equal(e.status, 1);
+      return e.stdout;
+    }
+  };
+  assert.equal(parseContract(run(), realRows).get(key), "WARN");
+  writeFileSync(join(tree, "bin/omarchy-hyprland-monitor-persist"), `#!/bin/bash\n${row.pattern} "$1"\n`);
+  assert.equal(parseContract(run(), realRows).get(key), "ok");
+  // Present but no longer resolving connectors through the identity helper: a break, not an absence.
+  writeFileSync(join(tree, "bin/omarchy-hyprland-monitor-persist"), `#!/bin/bash\nomarchy-hyprland-monitor-name "$1"\n`);
+  assert.equal(parseContract(run(), realRows).get(key), "FAIL");
+});
+
+test("contract rows: a presence marker (sixth field) is read on + rows and rejected elsewhere", () => {
+  const base = "a\t$OMARCHY/x.qml\tF+\tproperty int y\twhy";
+  const rows = contractRows(`${base}\tobjectName: "z"\n`);
+  assert.equal([...rows.values()][0].presence, 'objectName: "z"');
+  assert.equal([...contractRows(`${base}\n`).values()][0].presence, null);
+  assert.throws(() => contractRows("a\t$OMARCHY/x.qml\tF?\tproperty int y\twhy\tmarker\n"), /expected 5 tab-separated fields/);
+  assert.throws(() => contractRows(`${base}\t\n`), /expected 5 tab-separated fields/);
+  const real = [...contractRows(readFileSync(join(repoRoot, "tests/contract/contract.tsv"), "utf8")).values()];
+  assert.deepEqual(real.filter((r) => r.presence !== null).map((r) => [r.area, r.presence]), [["indicators", 'objectName: "hiddenBlockZone"']]);
+});

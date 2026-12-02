@@ -14,6 +14,10 @@ Item {
   property bool showFocus: false
   // Fill when neither hovered nor pressed (the media island's play button).
   property color restColor: "transparent"
+  property color hoverColor: theme.hover
+  property color pressedColor: theme.pressed
+  readonly property color backgroundColor: fillRect.color
+  property real radius: theme.m.buttonRadius
   property real minimumWidth: theme.m.buttonMinWidth
   property real horizontalPadding: theme.m.buttonPaddingX
   property real reachTop: 0
@@ -23,8 +27,8 @@ Item {
   property alias contentSpacing: contentRow.spacing
   default property alias content: contentRow.data
 
-  readonly property bool hovered: pointer.containsMouse
-  readonly property bool pressed: pointer.pressed
+  readonly property bool hovered: root.enabled && pointer.containsMouse
+  readonly property bool pressed: root.enabled && pointer.pressed
 
   signal clicked(int button)
   signal wheelMoved(real delta)
@@ -39,9 +43,10 @@ Item {
   Behavior on scale { NumberAnimation { duration: root.theme.fast; easing.type: Easing.OutCubic } }
 
   Rectangle {
+    id: fillRect
     anchors.fill: parent
-    radius: root.theme.m.buttonRadius
-    color: root.pressed || root.active ? root.theme.pressed : (root.hovered ? root.theme.hover : root.restColor)
+    radius: root.radius
+    color: root.pressed || root.active ? root.pressedColor : (root.hovered ? root.hoverColor : root.restColor)
 
     Behavior on color { ColorAnimation { duration: root.theme.fast; easing.type: Easing.OutCubic } }
   }
@@ -49,7 +54,7 @@ Item {
   Rectangle {
     objectName: "focusRing"
     anchors.fill: parent
-    radius: root.theme.m.buttonRadius
+    radius: root.radius
     color: "transparent"
     border.width: Math.max(1, Math.round(1.5 * root.theme.m.scale))
     border.color: root.theme.accent
@@ -71,9 +76,9 @@ Item {
     anchors.bottomMargin: -root.reachBottom
     anchors.leftMargin: -root.reachSide
     anchors.rightMargin: -root.reachSide
-    hoverEnabled: true
+    hoverEnabled: root.enabled
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-    cursorShape: Qt.PointingHandCursor
+    cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
 
     onClicked: function(mouse) { root.clicked(mouse.button) }
     onWheel: function(wheel) { root.wheelMoved(wheel.angleDelta.y) }
