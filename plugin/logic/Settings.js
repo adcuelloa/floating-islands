@@ -22,7 +22,7 @@ var DEFAULTS = {
   controlCenter: false
 }
 
-var LOCALES = ["auto", "en", "es", "ja"]
+var LOCALES = ["auto", "en", "es", "ja", "vi"]
 var EQUALIZER = ["animated", "static"]
 // The Omarchy logo from its icon font, or a generic application grid.
 var LAUNCHER_ICONS = ["omarchy", "grid"]
