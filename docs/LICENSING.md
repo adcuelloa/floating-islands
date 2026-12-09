@@ -9,7 +9,7 @@ Floating Islands is licensed under the **MIT License** ([LICENSE](../LICENSE)), 
 | Content | Origin | Provenance Status | License / Attribution |
 |---|---|---|---|
 | QML, JavaScript, shell scripts, tests, docs | Written for this project | **Original** | MIT (`LICENSE`) |
-| Translations (`plugin/i18n/{en,es,ja}.json`) | Written for this project | **Original** | MIT (`LICENSE`) |
+| Translations (`plugin/i18n/{en,es,ja,vi}.json`) | Written for this project | **Original** | MIT (`LICENSE`) |
 | Test fixture (`tests/qml/assets/app-icon.png`) | Synthetic 32×32 test PNG created for `tst_components` / title icon fallback tests | **Original** | MIT (`LICENSE`) |
 | Interface stroke icons in `plugin/theme/Icons.js` (21 icons) | Derived from pinned [Lucide](https://lucide.dev/) `1.79.0` (`c26ce5515667640ca2753e095ba319d225fc0d8d`) | **Resolved on current tree** | ISC (Lucide) & MIT (Feather for `terminal`, `monitor`, `moon`, `chevron-right`) — see [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) |
 | Native Omarchy icons & application icons | Loaded at runtime from Omarchy's icon font (`\ue900`), hosted stock widgets, and `DesktopEntries` | **Runtime / not bundled** | Not stored in this repository |

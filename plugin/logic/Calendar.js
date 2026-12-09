@@ -9,7 +9,8 @@
 var LOCALES = {
   en: "en-GB",
   es: "es-ES",
-  ja: "ja-JP"
+  ja: "ja-JP",
+  vi: "vi-VN"
 }
 
 // "auto" follows the Omarchy language (Commons.I18n.formatLocale).
@@ -31,6 +32,7 @@ function patterns(tag) {
   var lang = language(tag)
   if (lang === "ja") return { longDate: "M月d日", monthTitle: "yyyy年M月", weekdayFormat: "short", shortDate: "M月d日" }
   if (lang === "es") return { longDate: "d 'de' MMMM", monthTitle: "MMMM 'de' yyyy", weekdayFormat: "narrow", shortDate: "d MMM" }
+  if (lang === "vi") return { longDate: "d MMMM", monthTitle: "MMMM 'năm' yyyy", weekdayFormat: "narrow", shortDate: "d MMM" }
   return { longDate: "d MMMM", monthTitle: "MMMM yyyy", weekdayFormat: "narrow", shortDate: "d MMM" }
 }
 

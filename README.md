@@ -143,7 +143,7 @@ Configured under `bar.islands` in `~/.config/omarchy/shell.json` (hot-reloads au
 | `hostWidgets` | boolean: host stock right-section widgets | `true` |
 | `hosted` | list of widget IDs to host instead of `bar.layout.right` | — |
 | `extraHosted` | list of additional widget IDs (e.g., `["omarchy.elsewhen", "omarchy.weather"]`) | `[]` |
-| `locale` | `auto`, `en`, `es`, `ja` (clock and calendar) | `auto` |
+| `locale` | `auto`, `en`, `es`, `ja`, `vi` (clock and calendar) | `auto` |
 | `showMedia` | boolean: native media island | `true` |
 | `mediaEqualizer` | `animated`, `static` | `animated` |
 | `launcherIcon` | `omarchy` (Omarchy logo glyph), `grid` (generic app grid) | `omarchy` |
